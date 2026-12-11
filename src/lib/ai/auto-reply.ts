@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises'
 import { supabaseAdmin } from './admin-client'
 import { loadAiConfig } from './config'
 import { buildConversationContext } from './context'
@@ -13,6 +14,13 @@ import {
 } from '@/lib/flows/meta-send'
 import { sendTypingIndicator } from '@/lib/whatsapp/meta-api'
 import { checkRateLimit, RATE_LIMITS } from '@/lib/rate-limit'
+
+const MESSAGE_GROUPING_MS = 1_500
+const MIN_REPLY_TIME_MS = 3_000
+const MAX_REPLY_TIME_MS = 10_000
+const MS_PER_REPLY_CHARACTER = 45
+const MESSAGE_GAP_MS = 750
+const OPT_OUT_MESSAGE = /^(?:stop|unsubscribe|berhenti|jangan mesej lagi|jangan whatsapp lagi)[.!]?$/i
 
 interface DispatchArgs {
   /** Tenancy key — drives config, contact, and whatsapp_config lookups. */
@@ -58,6 +66,7 @@ export async function dispatchInboundToAiReply(
     inboundMessageId,
   } = args
 
+  const startedAt = Date.now()
   try {
     const db = supabaseAdmin()
 
@@ -93,8 +102,22 @@ export async function dispatchInboundToAiReply(
     // below (this read can race a concurrent inbound).
     if (conv.ai_reply_count >= config.autoReplyMaxPerConversation) return
 
+    if (inboundMessageId) {
+      await sleep(MESSAGE_GROUPING_MS)
+      if (await hasNewerInbound(db, conversationId, inboundMessageId)) return
+    }
+
     const messages = await buildConversationContext(db, conversationId)
     if (messages.length === 0) return
+    const latestMessage = latestUserMessage(messages)
+    if (messages.at(-1)?.role === 'user' && OPT_OUT_MESSAGE.test(latestMessage.trim())) {
+      const { error } = await db
+        .from('conversations')
+        .update({ ai_autoreply_disabled: true })
+        .eq('id', conversationId)
+      if (error) console.error('[ai auto-reply] could not pause after opt-out:', error)
+      return
+    }
 
     // Account-wide throttle on the shared BYO key. The per-conversation
     // cap bounds one thread; this bounds a burst across many threads (a
@@ -127,7 +150,7 @@ export async function dispatchInboundToAiReply(
       db,
       accountId,
       config,
-      latestUserMessage(messages),
+      latestMessage,
     )
 
     const systemPrompt = buildSystemPrompt({
@@ -155,6 +178,11 @@ export async function dispatchInboundToAiReply(
       model: config.model,
       usage,
     })
+
+    if (
+      inboundMessageId &&
+      (await hasNewerInbound(db, conversationId, inboundMessageId))
+    ) return
 
     if (handoff || !text) {
       // The model can't (or shouldn't) answer — stop auto-replying on
@@ -184,6 +212,16 @@ export async function dispatchInboundToAiReply(
       return
     }
 
+    const targetTime = Math.min(
+      MAX_REPLY_TIME_MS,
+      Math.max(MIN_REPLY_TIME_MS, text.length * MS_PER_REPLY_CHARACTER),
+    )
+    const remainingTime = targetTime - (Date.now() - startedAt)
+    if (remainingTime > 0) await sleep(remainingTime)
+
+    const currentConfig = await loadAiConfig(db, accountId)
+    if (!currentConfig?.autoReplyEnabled) return
+
     if (
       inboundMessageId &&
       (await hasNewerInbound(db, conversationId, inboundMessageId))
@@ -200,7 +238,7 @@ export async function dispatchInboundToAiReply(
       'claim_ai_reply_slot',
       {
         conversation_id: conversationId,
-        max_replies: config.autoReplyMaxPerConversation,
+        max_replies: currentConfig.autoReplyMaxPerConversation,
       },
     )
     if (claimErr) {
@@ -213,14 +251,34 @@ export async function dispatchInboundToAiReply(
     }
     if (claimed !== true) return
 
-    await engineSendText({
-      accountId,
-      userId: configOwnerUserId,
-      conversationId,
-      contactId,
-      text,
-      aiGenerated: true,
-    })
+    const [first, second, ...rest] = text.split(/\r?\n(?:[^\S\r\n]*\r?\n)+/)
+    const bubbles = [first, second ?? '', rest.join('\n\n')]
+      .map((bubble) => bubble.trim())
+      .filter(Boolean)
+
+    for (const [index, bubble] of bubbles.entries()) {
+      if (index > 0) {
+        await sleep(MESSAGE_GAP_MS)
+        if (!(await loadAiConfig(db, accountId))?.autoReplyEnabled) return
+
+        const { data: current, error } = await db
+          .from('conversations')
+          .select('assigned_agent_id, ai_autoreply_disabled')
+          .eq('id', conversationId)
+          .maybeSingle()
+        if (error || !current || current.assigned_agent_id || current.ai_autoreply_disabled) return
+        if (inboundMessageId && await hasNewerInbound(db, conversationId, inboundMessageId)) return
+      }
+
+      await engineSendText({
+        accountId,
+        userId: configOwnerUserId,
+        conversationId,
+        contactId,
+        text: bubble,
+        aiGenerated: true,
+      })
+    }
   } catch (err) {
     console.error('[ai auto-reply] dispatch failed:', err)
   }
@@ -238,8 +296,7 @@ async function hasNewerInbound(
     .eq('sender_type', 'customer')
     .order('created_at', { ascending: false })
     .limit(1)
-  if (error || !data || data.length === 0) return false
-  return data[0].message_id !== inboundMessageId
+  return Boolean(error) || data?.[0]?.message_id !== inboundMessageId
 }
 
 /**

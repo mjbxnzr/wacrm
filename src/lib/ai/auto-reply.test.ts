@@ -3,6 +3,7 @@ import type { AiConfig } from './types'
 
 // Shared, hoisted mock state so the module mocks can close over it.
 const h = vi.hoisted(() => ({
+  sleep: vi.fn(async (_ms: number) => {}),
   loadAiConfig: vi.fn(),
   buildConversationContext: vi.fn(),
   retrieveKnowledge: vi.fn(),
@@ -21,6 +22,7 @@ const h = vi.hoisted(() => ({
   },
 }))
 
+vi.mock('node:timers/promises', () => ({ setTimeout: h.sleep }))
 vi.mock('./config', () => ({ loadAiConfig: h.loadAiConfig }))
 vi.mock('./context', () => ({ buildConversationContext: h.buildConversationContext }))
 vi.mock('./knowledge', () => ({ retrieveKnowledge: h.retrieveKnowledge }))
@@ -113,6 +115,7 @@ function aiConfig(overrides: Partial<AiConfig> = {}): AiConfig {
 }
 
 beforeEach(() => {
+  h.sleep.mockReset().mockResolvedValue(undefined)
   h.state.conv = {
     assigned_agent_id: null,
     ai_autoreply_disabled: false,
@@ -158,6 +161,37 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     expect(systemPrompt).toContain('Returns accepted within 30 days.')
   })
 
+  it('sends separate bubbles in order and claims one slot for the turn', async () => {
+    h.generateReply.mockResolvedValue({
+      text: 'Utk landed 6 bilik, setakat ni memang takde.\n\nRawang ada 3 bilik shj.\n\nCik still berminat?',
+      handoff: false,
+    })
+
+    await dispatchInboundToAiReply(ARGS)
+
+    expect(h.engineSendText.mock.calls.map(([message]) => message.text)).toEqual([
+      'Utk landed 6 bilik, setakat ni memang takde.',
+      'Rawang ada 3 bilik shj.',
+      'Cik still berminat?',
+    ])
+    expect(h.state.rpcCalls).toHaveLength(1)
+  })
+
+  it('stops sending the remaining bubbles after a newer inbound', async () => {
+    h.generateReply.mockResolvedValue({
+      text: 'Rawang ada 3 bilik shj.\n\nCik still berminat?',
+      handoff: false,
+    })
+    h.engineSendText.mockImplementationOnce(async () => {
+      h.state.latestInbound = [{ message_id: 'wamid.inbound-2' }]
+      return { whatsapp_message_id: 'm1' }
+    })
+
+    await dispatchInboundToAiReply(ARGS)
+
+    expect(h.engineSendText).toHaveBeenCalledTimes(1)
+  })
+
   it('stands down when an active message-level automation exists', async () => {
     h.state.autoResponders = [{ id: 'auto-1' }]
     await dispatchInboundToAiReply(ARGS)
@@ -186,6 +220,24 @@ describe('dispatchInboundToAiReply — eligibility gates', () => {
     h.state.latestInbound = [{ message_id: 'wamid.inbound-2' }]
     await dispatchInboundToAiReply(ARGS)
     expect(h.state.rpcCalls).toHaveLength(0)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('drops the pending reply when a newer inbound arrives during pacing', async () => {
+    h.sleep.mockResolvedValueOnce(undefined).mockImplementationOnce(async () => {
+      h.state.latestInbound = [{ message_id: 'wamid.inbound-2' }]
+    })
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.sleep).toHaveBeenNthCalledWith(1, 1_500)
+    expect(h.generateReply).toHaveBeenCalledTimes(1)
+    expect(h.engineSendText).not.toHaveBeenCalled()
+  })
+
+  it('pauses the current conversation on an explicit opt-out', async () => {
+    h.buildConversationContext.mockResolvedValue([{ role: 'user', content: 'STOP' }])
+    await dispatchInboundToAiReply(ARGS)
+    expect(h.state.updatePayload).toMatchObject({ ai_autoreply_disabled: true })
+    expect(h.generateReply).not.toHaveBeenCalled()
     expect(h.engineSendText).not.toHaveBeenCalled()
   })
 
