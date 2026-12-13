@@ -46,6 +46,7 @@ export const CURRENCIES: CurrencyOption[] = [
   { code: "ZAR", label: t("ZAR"), symbol: "R" },
   { code: "NGN", label: t("NGN"), symbol: "₦" },
   { code: "SGD", label: t("SGD"), symbol: "S$" },
+  { code: "MYR", label: t("MYR"), symbol: "RM" },
   { code: "MXN", label: t("MXN"), symbol: "$" },
   { code: "COP", label: t("COP"), symbol: "$" },
 ];
@@ -73,6 +74,7 @@ export function formatCurrency(
     return new Intl.NumberFormat(APP_FORMAT_LOCALE, {
       style: "currency",
       currency: code,
+      currencyDisplay: code.toUpperCase() === "MYR" ? "narrowSymbol" : "symbol",
       minimumFractionDigits: 0,
       maximumFractionDigits: 0,
     }).format(amount);

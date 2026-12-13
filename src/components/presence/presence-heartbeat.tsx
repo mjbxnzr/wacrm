@@ -56,13 +56,22 @@ export function PresenceHeartbeat() {
       const t = Date.now();
       if (t - lastBeatAt < 1_000) return;
       lastBeatAt = t;
-      const { error } = await supabase.rpc("touch_presence", {
+      let response = await supabase.rpc("touch_presence", {
         p_status: currentStatus(),
       });
-      if (error && !cancelled) {
+
+      // A gateway can lose its upstream connection between beats. The RPC
+      // upserts the caller's presence, so a single retry is safe.
+      if (!cancelled && lastBeatAt === t && [502, 503, 504].includes(response.status)) {
+        response = await supabase.rpc("touch_presence", {
+          p_status: currentStatus(),
+        });
+      }
+
+      if (response.error && !cancelled && lastBeatAt === t) {
         // Non-fatal: presence is best-effort. Log once per failure so a
         // misconfigured RPC is visible without spamming.
-        console.error("[PresenceHeartbeat] touch_presence failed:", error.message);
+        console.error("[PresenceHeartbeat] touch_presence failed:", response.error.message);
       }
     };
 
