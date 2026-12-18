@@ -394,6 +394,9 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
+          <p className="mt-2 px-3 text-xs tabular-nums text-muted-foreground">
+            WACRM v{process.env.NEXT_PUBLIC_APP_VERSION}
+          </p>
         </div>
       </aside>
     </>
