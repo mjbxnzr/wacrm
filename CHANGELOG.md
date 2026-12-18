@@ -9,6 +9,20 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## [0.10.0] — 2026-12-18
+
+### What's new
+
+- WACRM assigns an unassigned conversation to the first team member who successfully sends a message or template. Automated messages and broadcasts do not claim conversations.
+- Contacts now shows the assigned agent. Filter by agent or choose Unassigned, and combine that filter with lead status, tags, country, and search.
+- The sidebar displays the release version on desktop and mobile.
+
+### Migration required
+
+When upgrading from v0.9.0, back up PostgreSQL and apply `supabase/migrations/074_first_contact_assignment.sql` before starting the new app.
+
+Migration 074 preserves existing owners. For unassigned conversations, it uses the earliest recorded successful human sender if that person is still an eligible member of the workspace. This includes conversations manually unassigned before the upgrade. Human assignment pauses AI auto-replies. After the upgrade, manual reassignment and unassignment persist across follow-ups.
+
 ## [0.8.1] — 2026-07-10
 
 Fixes inbound chats fragmenting into multiple threads for the same
