@@ -9,6 +9,16 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## [0.10.1] — 2026-12-18
+
+### Welcome Message fix
+
+New automations created from the **Welcome Message** template now greet customers only when their incoming message creates a new contact. Replies from existing leads, including imported and manually added contacts, no longer trigger the template.
+
+### Upgrading from v0.10.0
+
+No database migration is required. Existing automations keep their saved settings. To apply this behavior to an existing welcome automation, set its trigger to **New Contact Created**. Other automations and flows using **First Message from Contact** are unchanged.
+
 ## [0.10.0] — 2026-12-18
 
 ### What's new

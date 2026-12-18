@@ -2566,7 +2566,7 @@
   "StarterAutomations": {
     "welcome_message": {
       "name": "Mensaje de bienvenida",
-      "description": "Responde automáticamente a los contactos nuevos con un saludo.",
+      "description": "Saluda solo cuando un mensaje entrante crea un contacto nuevo. Los contactos existentes no recibirán el saludo.",
       "text": "¡Hola! 👋 Gracias por escribirnos. Te responderemos en breve."
     },
     "out_of_office": {

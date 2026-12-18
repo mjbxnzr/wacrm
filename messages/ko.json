@@ -2566,7 +2566,7 @@
   "StarterAutomations": {
     "welcome_message": {
       "name": "환영 메시지",
-      "description": "처음 연락한 연락처에게 인사말로 자동 응답합니다.",
+      "description": "받은 메시지로 새 연락처가 생성될 때만 환영 메시지를 보냅니다. 기존 연락처에는 보내지 않습니다.",
       "text": "안녕하세요! 👋 연락 주셔서 감사합니다. 곧 답변드리겠습니다."
     },
     "out_of_office": {

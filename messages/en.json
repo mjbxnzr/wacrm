@@ -2566,7 +2566,7 @@
   "StarterAutomations": {
     "welcome_message": {
       "name": "Welcome Message",
-      "description": "Auto-reply to first-time contacts with a greeting.",
+      "description": "Greet people only when their incoming message creates a new contact. Existing leads will not receive a greeting.",
       "text": "Hi! 👋 Thanks for reaching out. We'll get back to you shortly."
     },
     "out_of_office": {

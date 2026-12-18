@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { AUTOMATION_TEMPLATES } from '@/lib/automations/templates'
 
 // Shared, hoisted state the module mocks close over. Reset per test.
 const h = vi.hoisted(() => ({
@@ -1295,6 +1296,34 @@ describe('status webhook: scoped to the receiving number', () => {
   it('dispatches nothing when the status was stale and moved no row', async () => {
     await runStatusWebhook(DELIVERED)
     expect(h.dispatchWebhookEvent).not.toHaveBeenCalled()
+  })
+})
+
+describe('welcome message automation', () => {
+  const welcomeRuns = () => h.runAutomationsForTrigger.mock.calls.filter(
+    ([arg]) => arg.triggerType === AUTOMATION_TEMPLATES.welcome_message.trigger_type,
+  )
+
+  it('does not welcome an existing lead on their first reply to outreach', async () => {
+    await runWebhook()
+    expect(h.runAutomationsForTrigger).toHaveBeenCalledWith(
+      expect.objectContaining({ triggerType: 'first_inbound_message' }),
+    )
+    expect(welcomeRuns()).toHaveLength(0)
+  })
+
+  it('welcomes a new inbound contact once, even when they send a second message', async () => {
+    mockFindExistingContact.mockResolvedValueOnce(null)
+    await runWebhook()
+    expect(welcomeRuns()).toHaveLength(1)
+    expect(welcomeRuns()[0][0].contactId).toBe('contact-new')
+
+    h.state.afterCallbacks = []
+    mockFindExistingContact.mockResolvedValueOnce({
+      id: 'contact-new', name: 'Ada', phone: '15551230000',
+    })
+    await runWebhook({ ...TEXT_MESSAGE, id: 'wamid.SECOND' })
+    expect(welcomeRuns()).toHaveLength(1)
   })
 })
 

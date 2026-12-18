@@ -44,12 +44,9 @@ export const AUTOMATION_TEMPLATES: Record<TemplateSlug, AutomationTemplateDefini
     slug: 'welcome_message',
     name: t('welcome_message.name'),
     description: t('welcome_message.description'),
-    // first_inbound_message (added in PR #33) catches both brand-new
-    // contacts AND manually-added/imported contacts on their first-ever
-    // reply, which is what a user setting up a "welcome" automation
-    // almost always wants. new_contact_created would miss the
-    // manually-imported case.
-    trigger_type: 'first_inbound_message',
+    // A first inbound message can be a reply to our own outreach.
+    // Greet only people whose inbound message creates their contact.
+    trigger_type: 'new_contact_created',
     trigger_config: {},
     steps: [
       {
