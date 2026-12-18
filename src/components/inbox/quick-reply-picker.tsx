@@ -10,6 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { mediaProxyUrl } from "@/lib/storage/media-ref";
 import type { QuickReply } from "@/types";
 import { interactivePayloadPreviewText } from "@/lib/whatsapp/interactive";
 
@@ -77,7 +78,10 @@ export function QuickReplyPicker({
                     onClick={() => onPick(qr)}
                     className="flex w-full items-start gap-2 rounded-md border border-border bg-muted/40 p-2.5 text-left hover:border-primary/50 hover:bg-muted"
                   >
-                    {qr.kind === "interactive" ? (
+                    {qr.kind === "image" && qr.image_path ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={mediaProxyUrl("chat-media", qr.image_path)} alt="" loading="lazy" className="size-11 shrink-0 rounded object-cover" />
+                    ) : qr.kind === "interactive" ? (
                       <Zap className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                     ) : (
                       <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />

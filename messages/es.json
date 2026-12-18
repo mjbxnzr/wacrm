@@ -2311,7 +2311,7 @@
       "deleteConfirm": "¿Eliminar esta respuesta rápida?",
       "deleteError": "No se pudo eliminar la respuesta rápida.",
       "title": "Respuestas rápidas",
-      "description": "Fragmentos reutilizables (texto simple o un mensaje interactivo guardado) que los agentes pueden insertar desde el editor de la bandeja de entrada.",
+      "description": "Guarda texto, imágenes con descripción opcional y mensajes interactivos para usarlos en la bandeja de entrada.",
       "new": "Nueva respuesta rápida",
       "edit": "Editar respuesta rápida",
       "empty": "Aún no hay respuestas rápidas. Crea una para reutilizarla en tus conversaciones.",
@@ -2321,7 +2321,10 @@
       "kindInteractive": "Interactiva",
       "textPlaceholder": "El texto del mensaje que se insertará",
       "cancel": "Cancelar",
-      "save": "Guardar"
+      "save": "Guardar",
+      "kindImage": "Imagen",
+      "caption": "Descripción opcional",
+      "imageHint": "Elige una imagen JPEG o PNG de hasta 5 MB."
     }
   },
   "SignupPage": {
@@ -2978,9 +2981,10 @@
       "nameRequired": "El nombre es obligatorio"
     },
     "quickReplies": {
-      "kindInvalid": "El tipo debe ser \"text\" o \"interactive\"",
+      "kindInvalid": "Tipo de respuesta rápida no válido.",
       "contentTextRequired": "El texto es obligatorio para las respuestas rápidas de texto",
-      "titleRequired": "El título es obligatorio"
+      "titleRequired": "El título es obligatorio",
+      "invalidImage": "Elige una imagen válida y usa hasta 1024 caracteres para la descripción."
     },
     "broadcast": {
       "alreadyRunning": "Ya hay un envío en curso para esta difusión. Espera a que termine antes de reanudar de nuevo.",

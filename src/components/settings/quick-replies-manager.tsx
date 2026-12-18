@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Loader2, MessageSquare, Pencil, Plus, Trash2, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "next-intl";
 
+import { mediaProxyUrl } from "@/lib/storage/media-ref";
+import { uploadAccountMedia, deleteAccountMedia, MEDIA_MAX_BYTES_BY_KIND } from "@/lib/storage/upload-media";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -28,6 +30,8 @@ import type { QuickReply, QuickReplyKind } from "@/types";
 
 interface DraftState {
   id?: string;
+  imagePath?: string | null;
+  file?: File;
   title: string;
   kind: QuickReplyKind;
   content_text: string;
@@ -69,6 +73,7 @@ export function QuickRepliesManager() {
   const openEdit = (qr: QuickReply) =>
     setDraft({
       id: qr.id,
+      imagePath: qr.image_path,
       title: qr.title,
       kind: qr.kind,
       content_text: qr.content_text ?? "",
@@ -82,13 +87,25 @@ export function QuickRepliesManager() {
       toast.error(t("nameRequired"));
       return;
     }
-    const payload =
-      draft.kind === "interactive"
-        ? { title: draft.title, kind: "interactive", interactive_payload: draft.interactive_payload }
-        : { title: draft.title, kind: "text", content_text: draft.content_text };
-
+    if (draft.kind === "image" && !draft.file && !draft.imagePath) {
+      toast.error(t("imageHint"));
+      return;
+    }
+    let uploaded: string | undefined;
     setSaving(true);
     try {
+      if (draft.kind === "image" && draft.file) {
+        const ext = draft.file.type === "image/png" ? "png" : "jpg";
+        const file = new File([draft.file], `${crypto.randomUUID()}.${ext}`, { type: draft.file.type });
+        uploaded = (await uploadAccountMedia("chat-media", file, "quick-replies")).path;
+      }
+      const payload = {
+        title: draft.title,
+        kind: draft.kind,
+        interactive_payload: draft.kind === "interactive" ? draft.interactive_payload : undefined,
+        content_text: draft.kind !== "interactive" ? draft.content_text : undefined,
+        image_path: draft.kind === "image" ? uploaded ?? draft.imagePath : undefined,
+      };
       const res = await fetch(
         draft.id ? `/api/quick-replies/${draft.id}` : "/api/quick-replies",
         {
@@ -99,6 +116,7 @@ export function QuickRepliesManager() {
       );
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
+        if (uploaded) void deleteAccountMedia("chat-media", uploaded).catch(() => {});
         toast.error(data.error ?? t("saveError"));
         return;
       }
@@ -153,7 +171,10 @@ export function QuickRepliesManager() {
               key={qr.id}
               className="flex items-start gap-3 rounded-lg border border-border bg-card p-3"
             >
-              {qr.kind === "interactive" ? (
+              {qr.kind === "image" && qr.image_path ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={mediaProxyUrl("chat-media", qr.image_path)} alt="" loading="lazy" className="size-11 shrink-0 rounded object-cover" />
+              ) : qr.kind === "interactive" ? (
                 <Zap className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
               ) : (
                 <MessageSquare className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
@@ -184,7 +205,7 @@ export function QuickRepliesManager() {
         </ul>
       )}
 
-      <Dialog open={!!draft} onOpenChange={(o) => !o && setDraft(null)}>
+      <Dialog open={!!draft} onOpenChange={(o) => !o && !saving && setDraft(null)}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>{draft?.id ? t("edit") : t("new")}</DialogTitle>
@@ -211,8 +232,44 @@ export function QuickRepliesManager() {
                   label={t("kindInteractive")}
                   onClick={() => setDraft({ ...draft, kind: "interactive" })}
                 />
+                <KindTab
+                  active={draft.kind === "image"}
+                  label={t("kindImage")}
+                  onClick={() => setDraft({ ...draft, kind: "image" })}
+                />
               </div>
-              {draft.kind === "text" ? (
+              {draft.kind === "image" ? (
+                <div className="space-y-2">
+                  <label className="block space-y-1 text-xs text-muted-foreground">
+                    <span>{t("imageHint")}</span>
+                    <Input
+                      type="file"
+                      accept="image/jpeg,image/png"
+                      onChange={(event) => {
+                        const file = event.target.files?.[0];
+                        if (!file) return;
+                        if (!["image/jpeg", "image/png"].includes(file.type) ||
+                            !file.size || file.size > MEDIA_MAX_BYTES_BY_KIND.image) {
+                          event.target.value = "";
+                          toast.error(t("imageHint"));
+                          setDraft({ ...draft, file: undefined });
+                          return;
+                        }
+                        setDraft({ ...draft, file });
+                      }}
+                    />
+                  </label>
+                  <ImagePreview file={draft.file} path={draft.imagePath} />
+                  <Textarea
+                    value={draft.content_text}
+                    maxLength={1024}
+                    aria-label={t("caption")}
+                    placeholder={t("caption")}
+                    onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
+                  />
+                  <p className="text-right text-xs text-muted-foreground">{draft.content_text.length}/1024</p>
+                </div>
+              ) : draft.kind === "text" ? (
                 <Textarea
                   value={draft.content_text}
                   onChange={(e) => setDraft({ ...draft, content_text: e.target.value })}
@@ -231,7 +288,7 @@ export function QuickRepliesManager() {
             <Button variant="outline" onClick={() => setDraft(null)} disabled={saving}>
               {t("cancel")}
             </Button>
-            <Button onClick={save} disabled={saving}>
+            <Button onClick={save} disabled={saving || (draft?.kind === "image" && draft.content_text.length > 1024)}>
               {saving && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}
               {t("save")}
             </Button>
@@ -240,6 +297,20 @@ export function QuickRepliesManager() {
       </Dialog>
     </div>
   );
+}
+
+function ImagePreview({ file, path }: { file?: File; path?: string | null }) {
+  const preview = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (!file || !preview.current) return;
+    const url = URL.createObjectURL(file);
+    preview.current.src = url;
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  if (!file && !path) return null;
+  const src = !file && path ? mediaProxyUrl("chat-media", path) : undefined;
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img ref={preview} src={src} alt="" className="max-h-52 rounded-md object-contain" />;
 }
 
 function KindTab({

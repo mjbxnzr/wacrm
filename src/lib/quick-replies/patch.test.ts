@@ -80,3 +80,33 @@ describe('resolveQuickReplyPatch', () => {
     expect(resolveQuickReplyPatch({ title: 'x' }, legacy).ok).toBe(true)
   })
 })
+
+describe('image quick replies', () => {
+  const image = {
+    kind: 'image' as const,
+    image_path: 'account-abc/quick-replies/1234.png',
+    content_text: null,
+    interactive_payload: null,
+  }
+
+  it('supports image-only replies and caption edits', () => {
+    expect(resolveQuickReplyPatch(image, textRow, 'abc')).toEqual({ ok: true, update: image })
+    expect(resolveQuickReplyPatch({ content_text: 'Floor plan' }, image, 'abc')).toMatchObject({
+      ok: true, update: { image_path: image.image_path, content_text: 'Floor plan' },
+    })
+    expect(resolveQuickReplyPatch({ content_text: 'a'.repeat(1025) }, image, 'abc').ok).toBe(false)
+  })
+
+  it('rejects missing, foreign, and non-image paths', () => {
+    for (const path of [null, 'account-xyz/quick-replies/1.jpg', 'account-abc/quick-replies/../1.jpg',
+      'account-abc/quick-replies/1.pdf', 'https://example.com/1.png']) {
+      expect(resolveQuickReplyPatch({ ...image, image_path: path }, textRow, 'abc').ok).toBe(false)
+    }
+  })
+
+  it('clears the saved image when switching back to text', () => {
+    expect(resolveQuickReplyPatch({ ...textRow }, image, 'abc')).toMatchObject({
+      ok: true, update: { image_path: null, kind: 'text' },
+    })
+  })
+})

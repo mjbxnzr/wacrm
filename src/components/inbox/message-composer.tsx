@@ -54,6 +54,8 @@ import {
 } from "@/components/interactive/interactive-builder";
 import { validateInteractivePayload } from "@/lib/whatsapp/interactive";
 import type { InteractiveMessagePayload, QuickReply } from "@/types";
+import { createClient } from "@/lib/supabase/client";
+import { mediaProxyUrl } from "@/lib/storage/media-ref";
 import { QuickReplyPicker } from "./quick-reply-picker";
 
 /** Media content types an agent can send from the composer. */
@@ -372,8 +374,32 @@ export function MessageComposer({
   // A picked quick reply: text fills the composer; interactive opens the
   // builder pre-filled so the agent can tweak before sending.
   const handlePickQuickReply = useCallback(
-    (qr: QuickReply) => {
+    async (qr: QuickReply) => {
       setQuickReplyOpen(false);
+      if (qr.kind === "image") {
+        if (!qr.image_path || inputsDisabled || busy) return;
+        setBusy(true);
+        try {
+          // Each send owns a copy so draft cleanup and reply edits cannot
+          // remove an image from another conversation.
+          const ext = qr.image_path.endsWith(".png") ? "png" : "jpg";
+          const filename = `${crypto.randomUUID()}.${ext}`;
+          const path = `account-${qr.account_id}/${filename}`;
+          const { error } = await createClient().storage.from(CHAT_MEDIA_BUCKET).copy(qr.image_path, path);
+          if (error) throw error;
+          removeStaged(draftRef.current?.path);
+          setDraft({
+            kind: "image", path, filename,
+            mediaUrl: mediaProxyUrl(CHAT_MEDIA_BUCKET, path),
+            caption: qr.content_text ?? "",
+          });
+        } catch {
+          toast.error(t("uploadFailed"));
+        } finally {
+          setBusy(false);
+        }
+        return;
+      }
       if (qr.kind === "interactive" && qr.interactive_payload) {
         openInteractiveBuilder(qr.interactive_payload);
         return;
@@ -393,7 +419,7 @@ export function MessageComposer({
         }
       });
     },
-    [openInteractiveBuilder, adjustHeight],
+    [openInteractiveBuilder, adjustHeight, busy, inputsDisabled, removeStaged, t],
   );
 
   // Upload a captured file to chat-media and stage it as a draft.
@@ -694,7 +720,7 @@ export function MessageComposer({
               24h window like free-form text (interactive requires it). */}
           <DropdownMenu>
             <DropdownMenuTrigger
-              disabled={inputsDisabled}
+              disabled={inputsDisabled || busy}
               title={
                 readOnly
                   ? t("readOnlyTitle")

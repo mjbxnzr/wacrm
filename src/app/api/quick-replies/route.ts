@@ -1,13 +1,13 @@
+import { validReplyImage } from '@/lib/quick-replies/image'
 import { NextResponse } from 'next/server'
 import { getCurrentAccount, requireRole, toErrorResponse } from '@/lib/auth/account'
 import { supabaseAdmin } from '@/lib/automations/admin-client'
-import { validateInteractivePayload } from '@/lib/whatsapp/interactive'
+import { resolveQuickReplyPatch } from '@/lib/quick-replies/patch'
 import { getT } from '@/lib/i18n/translate'
 
 const t = getT('Api')
 
-// Quick replies — reusable snippets (plain text or a saved interactive
-// message) shared across the account. GET lists; POST creates. Mirrors
+// Quick replies are shared across the account. GET lists; POST creates. Mirrors
 // the automations route: RLS-scoped read via the user client, service-
 // role write after an explicit role check.
 
@@ -38,29 +38,18 @@ export async function POST(request: Request) {
   if (!body) return NextResponse.json({ error: t('common.invalidJson') }, { status: 400 })
 
   const title = typeof body.title === 'string' ? body.title.trim() : ''
-  const kind = body.kind === 'interactive' ? 'interactive' : 'text'
   if (!title) {
     return NextResponse.json({ error: t('quickReplies.titleRequired') }, { status: 400 })
   }
-
-  let content_text: string | null = null
-  let interactive_payload: unknown = null
-
-  if (kind === 'interactive') {
-    const result = validateInteractivePayload(body.interactive_payload)
-    if (!result.ok) {
-      return NextResponse.json({ error: result.error }, { status: 400 })
-    }
-    interactive_payload = body.interactive_payload
-  } else {
-    const text = typeof body.content_text === 'string' ? body.content_text : ''
-    if (!text.trim()) {
-      return NextResponse.json(
-        { error: t('quickReplies.contentTextRequired') },
-        { status: 400 },
-      )
-    }
-    content_text = text
+  const patch = resolveQuickReplyPatch(
+    { ...body, kind: body.kind ?? 'text' },
+    { kind: 'text', content_text: null, interactive_payload: null },
+    ctx.accountId,
+  )
+  if (!patch.ok) return NextResponse.json({ error: patch.error }, { status: 400 })
+  const path = patch.update.image_path
+  if (typeof path === 'string' && !await validReplyImage(ctx.supabase, path)) {
+    return NextResponse.json({ error: t('quickReplies.invalidImage') }, { status: 400 })
   }
 
   const { data, error } = await supabaseAdmin()
@@ -68,10 +57,7 @@ export async function POST(request: Request) {
     .insert({
       account_id: ctx.accountId,
       user_id: ctx.userId,
-      title,
-      kind,
-      content_text,
-      interactive_payload,
+      ...patch.update,
     })
     .select()
     .single()

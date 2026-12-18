@@ -2311,7 +2311,7 @@
       "deleteConfirm": "Delete this quick reply?",
       "deleteError": "Couldn't delete the quick reply.",
       "title": "Quick replies",
-      "description": "Reusable snippets — plain text or a saved interactive message — that agents can insert from the inbox composer.",
+      "description": "Save text, images with optional captions, and interactive messages to reuse in the inbox.",
       "new": "New quick reply",
       "edit": "Edit quick reply",
       "empty": "No quick replies yet. Create one to reuse it across conversations.",
@@ -2321,7 +2321,10 @@
       "kindInteractive": "Interactive",
       "textPlaceholder": "The message text to insert",
       "cancel": "Cancel",
-      "save": "Save"
+      "save": "Save",
+      "kindImage": "Image",
+      "caption": "Optional caption",
+      "imageHint": "Choose a JPEG or PNG up to 5 MB."
     }
   },
   "SignupPage": {
@@ -2978,9 +2981,10 @@
       "nameRequired": "name is required"
     },
     "quickReplies": {
-      "kindInvalid": "kind must be \"text\" or \"interactive\"",
+      "kindInvalid": "Invalid quick reply type.",
       "contentTextRequired": "content_text is required for text quick replies",
-      "titleRequired": "title is required"
+      "titleRequired": "title is required",
+      "invalidImage": "Choose a valid image and keep the caption within 1,024 characters."
     },
     "broadcast": {
       "alreadyRunning": "A delivery pass is already running for this broadcast. Wait for it to finish before resuming again.",
