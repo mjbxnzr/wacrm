@@ -19,6 +19,7 @@
     "loadError": "잠재 고객 수를 불러오지 못했습니다."
   },
   "LoginPage": {
+    "inviteOnly": "처음이신가요? 서버 관리자에게 개인 활성화 링크를 요청하세요. 비밀번호를 설정한 후 팀 초대 링크를 다시 여세요.",
     "titleAccept": "로그인하여 수락하기",
     "titleWelcome": "다시 오신 것을 환영합니다",
     "descAccept": "로그인하시면 초대 페이지로 이동합니다.",
@@ -1731,7 +1732,7 @@
     },
     "invite": {
       "inviteCreated": "초대가 생성되었습니다",
-      "inviteCreatedDesc": "이 링크를 새 팀원과 공유하세요. <bold>{role}</bold> 역할로 가입(또는 로그인)해 계정에 합류할 수 있습니다. 링크는 <bold>{days}일</bold> 동안 유효합니다.",
+      "inviteCreatedDesc": "이 링크를 새 팀원과 공유하세요. 신규 사용자는 서버 관리자의 별도 활성화 링크가 필요합니다. 로그인 후 <bold>{role}</bold> 역할로 계정에 합류할 수 있습니다. 링크는 <bold>{days}일</bold> 동안 유효합니다.",
       "inviteLink": "초대 링크",
       "copy": "복사",
       "saveLinkNow": "지금 이 링크를 저장하세요.",
@@ -2409,7 +2410,7 @@
     "acceptInvitation": "초대 수락",
     "acceptNote": "수락하면 로그인 계정이 {name}으로 이동합니다. 가입 시 만들어진 빈 개인 계정은 정리됩니다.",
     "conflictTitle": "이 계정으로는 {name}에 참여할 수 없습니다",
-    "conflictBody": "<account>{name}</account>에 참여하려면 로그아웃한 뒤 다른 이메일 주소로 다시 가입하세요. 초대 링크는 만료되지 않은 한 계속 유효합니다.",
+    "conflictBody": "<account>{name}</account>에 참여하려면 로그아웃한 뒤 다른 초대 계정으로 로그인하세요. 초대 링크는 만료되지 않은 한 계속 유효합니다.",
     "staySignedIn": "로그인 유지",
     "signingOut": "로그아웃 중…",
     "signOutSwitch": "로그아웃 후 다른 이메일 사용",

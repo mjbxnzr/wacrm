@@ -19,6 +19,7 @@
     "loadError": "Could not load lead counts."
   },
   "LoginPage": {
+    "inviteOnly": "New here? Ask the server administrator for a private activation link. Set your password first, then reopen your team invitation.",
     "titleAccept": "Sign in to accept",
     "titleWelcome": "Welcome back",
     "descAccept": "Sign in and we'll take you to the invitation.",
@@ -1731,7 +1732,7 @@
     },
     "invite": {
       "inviteCreated": "Invite created",
-      "inviteCreatedDesc": "Share this link with your new teammate. They'll be able to sign up (or sign in) and join the account as <bold>{role}</bold>. The link is valid for <bold>{days} {days, plural, =1 {day} other {days}}</bold>.",
+      "inviteCreatedDesc": "Share this link with your new teammate. New users need a separate activation link from the server administrator. Once signed in, they can join the account as <bold>{role}</bold>. The link is valid for <bold>{days} {days, plural, =1 {day} other {days}}</bold>.",
       "inviteLink": "Invite link",
       "copy": "Copy",
       "saveLinkNow": "Save this link now.",
@@ -2409,7 +2410,7 @@
     "acceptInvitation": "Accept invitation",
     "acceptNote": "Accepting moves your login into {name}. Your empty personal account from signup will be cleaned up.",
     "conflictTitle": "Can't join {name} with this account",
-    "conflictBody": "To join <account>{name}</account>, sign out and sign up again with a different email address. The invite link stays valid as long as it hasn't expired.",
+    "conflictBody": "To join <account>{name}</account>, sign out and sign in with another invited account. The invite link stays valid as long as it hasn't expired.",
     "staySignedIn": "Stay signed in",
     "signingOut": "Signing out…",
     "signOutSwitch": "Sign out & use a different email",

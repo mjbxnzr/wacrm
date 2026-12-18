@@ -19,6 +19,7 @@
     "loadError": "Não foi possível carregar os totais de leads."
   },
   "LoginPage": {
+    "inviteOnly": "Primeiro acesso? Peça um link privado de ativação ao administrador do servidor. Defina sua senha e abra novamente o convite da equipe.",
     "titleAccept": "Entre para aceitar",
     "titleWelcome": "Bem-vindo de volta",
     "descAccept": "Entre e levaremos você até o convite.",
@@ -1731,7 +1732,7 @@
     },
     "invite": {
       "inviteCreated": "Convite criado",
-      "inviteCreatedDesc": "Compartilhe este link com o novo colega. Ele poderá se cadastrar (ou entrar) e ingressar na conta como <bold>{role}</bold>. O link é válido por <bold>{days} {days, plural, =1 {dia} other {dias}}</bold>.",
+      "inviteCreatedDesc": "Compartilhe este link com o novo colega. Novos usuários precisam de um link de ativação do administrador do servidor. Depois de entrar, poderão ingressar na conta como <bold>{role}</bold>. O link é válido por <bold>{days} {days, plural, =1 {dia} other {dias}}</bold>.",
       "inviteLink": "Link do convite",
       "copy": "Copiar",
       "saveLinkNow": "Salve este link agora.",
@@ -2409,7 +2410,7 @@
     "acceptInvitation": "Aceitar convite",
     "acceptNote": "Ao aceitar, seu login passa para {name}. Sua conta pessoal vazia criada no cadastro será removida.",
     "conflictTitle": "Não é possível entrar em {name} com esta conta",
-    "conflictBody": "Para entrar em <account>{name}</account>, saia e cadastre-se novamente com um endereço de e-mail diferente. O link do convite continua válido enquanto não expirar.",
+    "conflictBody": "Para entrar em <account>{name}</account>, saia e entre com outra conta convidada. O link do convite continua válido enquanto não expirar.",
     "staySignedIn": "Continuar conectado",
     "signingOut": "Saindo…",
     "signOutSwitch": "Sair e usar outro e-mail",

@@ -19,6 +19,7 @@
     "loadError": "No se pudieron cargar las cifras de clientes potenciales."
   },
   "LoginPage": {
+    "inviteOnly": "¿Eres nuevo? Pide al administrador del servidor un enlace privado de activación. Crea tu contraseña y vuelve a abrir la invitación al equipo.",
     "titleAccept": "Inicia sesión para aceptar",
     "titleWelcome": "Bienvenido de nuevo",
     "descAccept": "Inicia sesión y te llevaremos a la invitación.",
@@ -1731,7 +1732,7 @@
     },
     "invite": {
       "inviteCreated": "Invitación creada",
-      "inviteCreatedDesc": "Comparte este enlace con tu nuevo compañero. Podrá registrarse (o iniciar sesión) y unirse a la cuenta como <bold>{role}</bold>. El enlace es válido por <bold>{days} {days, plural, =1 {día} other {días}}</bold>.",
+      "inviteCreatedDesc": "Comparte este enlace con tu nuevo compañero. Los usuarios nuevos necesitan un enlace de activación del administrador del servidor. Tras iniciar sesión, podrán unirse a la cuenta como <bold>{role}</bold>. El enlace es válido por <bold>{days} {days, plural, =1 {día} other {días}}</bold>.",
       "inviteLink": "Enlace de invitación",
       "copy": "Copiar",
       "saveLinkNow": "Guarda este enlace ahora.",
@@ -2409,7 +2410,7 @@
     "acceptInvitation": "Aceptar invitación",
     "acceptNote": "Al aceptar, tu acceso pasa a {name}. La cuenta personal vacía que se creó al registrarte se eliminará.",
     "conflictTitle": "No puedes unirte a {name} con esta cuenta",
-    "conflictBody": "Para unirte a <account>{name}</account>, cierra sesión y regístrate de nuevo con otra dirección de correo. El enlace de invitación sigue siendo válido mientras no haya expirado.",
+    "conflictBody": "Para unirte a <account>{name}</account>, cierra sesión y entra con otra cuenta invitada. El enlace de invitación sigue siendo válido mientras no haya expirado.",
     "staySignedIn": "Seguir con la sesión iniciada",
     "signingOut": "Cerrando sesión…",
     "signOutSwitch": "Cerrar sesión y usar otro correo",
