@@ -23,6 +23,7 @@ import { derivePresence } from '@/lib/presence'
 import { ActivityFeed } from '@/components/dashboard/activity-feed'
 import { AttentionRow } from '@/components/dashboard/attention-row'
 import { CampaignsCard } from '@/components/dashboard/campaigns-card'
+import { LeadSummary, type LeadCounts } from '@/components/dashboard/lead-summary'
 import { KpiRow } from '@/components/dashboard/kpi-row'
 import { MessageVolumeCard } from '@/components/dashboard/message-volume-card'
 import { OverviewHeader } from '@/components/dashboard/overview-header'
@@ -49,6 +50,7 @@ function DashboardPageInner() {
   const range = parseOverviewRange(searchParams.get('range'))
   const { defaultCurrency, profile } = useAuth()
 
+  const [leads, setLeads] = useState<LeadCounts | null | undefined>(null)
   const [overview, setOverview] = useState<DashboardOverview | null>(null)
   const [failed, setFailed] = useState(false)
   const [activity, setActivity] = useState<ActivityItem[] | null>(null)
@@ -59,7 +61,12 @@ function DashboardPageInner() {
 
   const refresh = useCallback((days: OverviewRange) => {
     const request = ++requestRef.current
-    loadOverview(createClient(), days, browserTimeZone())
+    const timezone = browserTimeZone()
+    void createClient().rpc('lead_summary', { p_timezone: timezone })
+      .then(({ data, error }) => {
+        if (request === requestRef.current) setLeads(error ? undefined : data)
+      })
+    loadOverview(createClient(), days, timezone)
       .then((data) => {
         if (request !== requestRef.current) return
         setOverview(data)
@@ -150,6 +157,8 @@ function DashboardPageInner() {
         range={range}
         onRangeChange={handleRangeChange}
       />
+
+      <LeadSummary counts={leads} />
 
       {data && needsSetup(data.setup) ? (
         <SetupChecklist setup={data.setup} />

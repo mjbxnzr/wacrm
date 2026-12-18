@@ -48,9 +48,34 @@ DO $$
 DECLARE
   v_count INTEGER;
   v_pipeline JSONB;
+  v_outcome TEXT;
 BEGIN
   INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
   VALUES ('d0000000-0000-4000-8000-00000000000a', 'agent', 'a0000000-0000-4000-8000-000000000001', 'own reply');
+
+  IF lead_summary('Asia/Kuala_Lumpur') IS DISTINCT FROM
+    '{"new":0,"uncontactable":0,"not_interested":0,"attempted":1,"booked":0,"signed":0,"today":1,"yesterday":0,"added":1}'::jsonb THEN
+    RAISE EXCEPTION 'first reply did not advance the lead or summary included another account';
+  END IF;
+
+  UPDATE contacts SET lead_status = 'booked' WHERE id = 'c0000000-0000-4000-8000-00000000000a';
+  INSERT INTO messages (conversation_id, sender_type, sender_id, content_text, created_at)
+  SELECT 'd0000000-0000-4000-8000-00000000000a', 'agent', auth.uid(), 'follow-up', sent_at
+  FROM (VALUES (now()), (date_trunc('day', now(), 'Asia/Kuala_Lumpur') - interval '1 second')) sends(sent_at);
+
+  IF lead_summary('Asia/Kuala_Lumpur') IS DISTINCT FROM
+    '{"new":0,"uncontactable":0,"not_interested":0,"attempted":0,"booked":1,"signed":0,"today":1,"yesterday":1,"added":1}'::jsonb THEN
+    RAISE EXCEPTION 'follow-ups must preserve bookings and count once per local day';
+  END IF;
+
+  FOREACH v_outcome IN ARRAY ARRAY['uncontactable', 'not_interested'] LOOP
+    UPDATE contacts SET lead_status = v_outcome WHERE id = 'c0000000-0000-4000-8000-00000000000a';
+    INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
+    VALUES ('d0000000-0000-4000-8000-00000000000a', 'agent', auth.uid(), 'another follow-up');
+    IF (lead_summary('Asia/Kuala_Lumpur') ->> v_outcome) IS DISTINCT FROM '1' THEN
+      RAISE EXCEPTION 'follow-up lost lead status %', v_outcome;
+    END IF;
+  END LOOP;
 
   BEGIN
     INSERT INTO messages (conversation_id, sender_type, content_text)

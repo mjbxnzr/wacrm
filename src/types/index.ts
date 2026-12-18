@@ -98,6 +98,7 @@ export interface AccountInvitation {
 }
 
 export interface Contact {
+  lead_status?: 'new' | 'attempted' | 'booked' | 'signed' | 'uncontactable' | 'not_interested';
   id: string;
   user_id: string;
   account_id: string;

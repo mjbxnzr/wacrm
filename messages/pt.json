@@ -1,4 +1,23 @@
 {
+  "Leads": {
+    "filter": "Filtrar por status",
+    "all": "Todos os status",
+    "status": "Status do lead",
+    "new": "Novo lead",
+    "attempted": "Tentativa de contato",
+    "booked": "Agendamento realizado",
+    "signed": "SPA assinado",
+    "uncontactable": "Sem contato possível",
+    "not_interested": "Sem interesse",
+    "current": "Status atual dos leads",
+    "activity": "Atividade diária no WhatsApp · contatos únicos",
+    "today": "Contatados hoje",
+    "yesterday": "Contatados ontem",
+    "added": "Novos leads hoje",
+    "edit": "Status de {name}",
+    "saveError": "Não foi possível salvar o status. Tente novamente.",
+    "loadError": "Não foi possível carregar os totais de leads."
+  },
   "LoginPage": {
     "titleAccept": "Entre para aceitar",
     "titleWelcome": "Bem-vindo de volta",

@@ -1,4 +1,23 @@
 {
+  "Leads": {
+    "filter": "Filter by lead status",
+    "all": "All statuses",
+    "status": "Lead status",
+    "new": "New lead",
+    "attempted": "Attempted contact",
+    "booked": "Booked appointment",
+    "signed": "Signed SPA",
+    "uncontactable": "Uncontactable",
+    "not_interested": "Not Interested",
+    "current": "Current lead status",
+    "activity": "Daily WhatsApp activity · unique contacts",
+    "today": "Contacted today",
+    "yesterday": "Contacted yesterday",
+    "added": "New leads today",
+    "edit": "Lead status for {name}",
+    "saveError": "Could not save lead status. Please try again.",
+    "loadError": "Could not load lead counts."
+  },
   "LoginPage": {
     "titleAccept": "Sign in to accept",
     "titleWelcome": "Welcome back",

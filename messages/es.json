@@ -1,4 +1,23 @@
 {
+  "Leads": {
+    "filter": "Filtrar por estado",
+    "all": "Todos los estados",
+    "status": "Estado del cliente potencial",
+    "new": "Nuevo",
+    "attempted": "Contacto intentado",
+    "booked": "Cita reservada",
+    "signed": "SPA firmado",
+    "uncontactable": "No localizable",
+    "not_interested": "Sin interés",
+    "current": "Estado actual de clientes potenciales",
+    "activity": "Actividad diaria de WhatsApp · contactos únicos",
+    "today": "Contactados hoy",
+    "yesterday": "Contactados ayer",
+    "added": "Nuevos hoy",
+    "edit": "Estado de {name}",
+    "saveError": "No se pudo guardar el estado. Inténtalo de nuevo.",
+    "loadError": "No se pudieron cargar las cifras de clientes potenciales."
+  },
   "LoginPage": {
     "titleAccept": "Inicia sesión para aceptar",
     "titleWelcome": "Bienvenido de nuevo",
