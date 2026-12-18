@@ -1,5 +1,9 @@
 {
   "Leads": {
+    "assignedAgent": "Assigned agent",
+    "agentFilter": "Filter by assigned agent",
+    "allAgents": "All agents",
+    "unassigned": "Unassigned",
     "filter": "Filter by lead status",
     "all": "All statuses",
     "status": "Lead status",

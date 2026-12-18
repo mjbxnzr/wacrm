@@ -1,5 +1,9 @@
 {
   "Leads": {
+    "assignedAgent": "Agente asignado",
+    "agentFilter": "Filtrar por agente asignado",
+    "allAgents": "Todos los agentes",
+    "unassigned": "Sin asignar",
     "filter": "Filtrar por estado",
     "all": "Todos los estados",
     "status": "Estado del cliente potencial",

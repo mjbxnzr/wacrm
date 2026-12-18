@@ -60,16 +60,14 @@ import { phoneCountryLikePattern } from '@/lib/contacts/phone-country';
 import { useCan } from '@/hooks/use-can';
 import { GatedButton } from '@/components/ui/gated-button';
 import { useLocale, useTranslations } from 'next-intl';
-import {
-  contactSearchFilter,
-  contactSearchPattern,
-} from '@/lib/contacts/search-filter';
-import { pageAfterRangeError, pageAfterShrink } from '@/lib/contacts/page-bounds';
+import { contactSearchPattern } from '@/lib/contacts/search-filter';
+import { pageAfterShrink } from '@/lib/contacts/page-bounds';
 
 const PAGE_SIZE = 25;
 
 interface ContactWithTags extends Contact {
   tags?: Tag[];
+  assigned_agent_id: string | null;
 }
 
 export default function ContactsPage() {
@@ -88,6 +86,8 @@ export default function ContactsPage() {
   const [totalCount, setTotalCount] = useState(0);
   // Tag filter — contacts shown must have ANY of these tags (OR).
   const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
+  const [agents, setAgents] = useState<Record<string, string>>({});
+  const [agentFilter, setAgentFilter] = useState('');
   const [leadStatus, setLeadStatus] = useState('');
   const [countryCode, setCountryCode] = useState<string | null>(null);
 
@@ -131,6 +131,20 @@ export default function ContactsPage() {
     }
   }, [supabase]);
 
+  useEffect(() => {
+    let cancelled = false;
+    void supabase.from('profiles').select('user_id, full_name, email').order('full_name')
+      .then(({ data, error }) => {
+        if (cancelled) return;
+        if (error) {
+          toast.error(t('toastFailedLoad'));
+          return;
+        }
+        setAgents(Object.fromEntries(data.map((p) => [p.user_id, p.full_name?.trim() || p.email || p.user_id])));
+      });
+    return () => { cancelled = true; };
+  }, [supabase, t]);
+
   const fetchContacts = useCallback(async () => {
     const seq = ++fetchSeq.current;
     setLoading(true);
@@ -140,66 +154,31 @@ export default function ContactsPage() {
     setSelected(new Set());
 
     const from = page * PAGE_SIZE;
-    const to = from + PAGE_SIZE - 1;
-    const term = search.trim();
-    const phonePattern = phoneCountryLikePattern(countryCode);
-
-    let contactRows: Contact[];
-    let count: number;
-    let countIsExact = true;
-
-    if (selectedTagIds.length > 0) {
-      // Tag filter active — resolve it server-side (join + distinct +
-      // windowed total count + pagination) so a tag covering many
-      // contacts can't silently truncate the result or overflow an IN
-      // clause. See migration 025_filter_contacts_by_tags.
-      const { data, error } = await supabase.rpc('filter_contacts_by_tags', {
-        p_tag_ids: selectedTagIds,
-        p_search: contactSearchPattern(term),
-        p_phone_pattern: phonePattern,
-        p_lead_status: leadStatus || null,
-        p_limit: PAGE_SIZE,
-        p_offset: from,
-      });
-      if (seq !== fetchSeq.current) return; // superseded by a newer fetch
-      if (error) {
-        toast.error(t('toastFailedLoad'));
-        setLoading(false);
-        return;
-      }
-      const rows = (data ?? []) as { contact: Contact; total_count: number }[];
-      contactRows = rows.map((r) => r.contact);
-      count = rows.length > 0 ? Number(rows[0].total_count) : 0;
-      countIsExact = rows.length > 0;
-    } else {
-      let query = supabase
-        .from('contacts')
-        .select('*', { count: 'exact' })
-        .order('created_at', { ascending: false })
-        .range(from, to);
-
-      const searchFilter = contactSearchFilter(term, { includeEmail: true });
-      if (searchFilter) query = query.or(searchFilter);
-      if (leadStatus) query = query.eq('lead_status', leadStatus);
-      if (phonePattern) query = query.like('phone_normalized', phonePattern);
-
-      const { data, count: exactCount, error } = await query;
-      if (seq !== fetchSeq.current) return; // superseded by a newer fetch
-      const pageInRange = error
-        ? pageAfterRangeError(page, PAGE_SIZE, error)
-        : null;
-      if (pageInRange !== null && pageInRange !== page) {
-        setPage(pageInRange);
-        return;
-      }
-      if (error) {
-        toast.error(t('toastFailedLoad'));
-        setLoading(false);
-        return;
-      }
-      contactRows = data ?? [];
-      count = exactCount ?? 0;
+    // Apply every filter before pagination, including contacts without a thread.
+    const { data, error } = await supabase.rpc('list_contacts_with_assignment', {
+      p_tag_ids: selectedTagIds,
+      p_search: contactSearchPattern(search),
+      p_phone_pattern: phoneCountryLikePattern(countryCode),
+      p_lead_status: leadStatus || null,
+      p_agent_id: agentFilter && agentFilter !== 'unassigned' ? agentFilter : null,
+      p_unassigned: agentFilter === 'unassigned',
+      p_limit: PAGE_SIZE,
+      p_offset: from,
+    });
+    if (seq !== fetchSeq.current) return;
+    if (error) {
+      toast.error(t('toastFailedLoad'));
+      setLoading(false);
+      return;
     }
+    const rows = (data ?? []) as {
+      contact: Contact;
+      assigned_agent_id: string | null;
+      total_count: number;
+    }[];
+    const contactRows = rows.map(({ contact, assigned_agent_id }) => ({ ...contact, assigned_agent_id }));
+    const count = Number(rows[0]?.total_count ?? 0);
+    const countIsExact = rows.length > 0;
 
     setTotalCount(count);
 
@@ -238,7 +217,7 @@ export default function ContactsPage() {
 
     setContacts(enriched);
     setLoading(false);
-  }, [supabase, page, search, selectedTagIds, countryCode, leadStatus, tagsMap, t]);
+  }, [supabase, page, search, selectedTagIds, countryCode, leadStatus, agentFilter, tagsMap, t]);
 
   // Load-once-on-mount-ish data fetches. Each setter inside runs
   // inside an async promise completion (Supabase await), not
@@ -355,7 +334,7 @@ export default function ContactsPage() {
     a.name.localeCompare(b.name)
   );
   const hasActiveFilters =
-    search.trim().length > 0 || selectedTagIds.length > 0 || countryCode !== null || leadStatus !== '';
+    search.trim().length > 0 || selectedTagIds.length > 0 || countryCode !== null || leadStatus !== '' || agentFilter !== '';
 
   function toggleTagFilter(tagId: string) {
     setSelectedTagIds((prev) =>
@@ -439,6 +418,22 @@ export default function ContactsPage() {
               setPage(0);
             }}
           />
+
+          <select
+            aria-label={leads('agentFilter')}
+            className="h-9 max-w-full rounded-md border bg-card px-3 text-sm text-foreground sm:max-w-56"
+            value={agentFilter}
+            onChange={(event) => {
+              setAgentFilter(event.target.value);
+              setPage(0);
+            }}
+          >
+            <option value="">{leads('allAgents')}</option>
+            <option value="unassigned">{leads('unassigned')}</option>
+            {Object.entries(agents).map(([id, name]) => (
+              <option key={id} value={id}>{name}</option>
+            ))}
+          </select>
 
           <Popover>
             <PopoverTrigger
@@ -592,6 +587,7 @@ export default function ContactsPage() {
               </TableHead>
               <TableHead className="text-muted-foreground">{t('tableColumns.name')}</TableHead>
               <TableHead className="text-muted-foreground">{leads('status')}</TableHead>
+              <TableHead className="text-muted-foreground">{leads('assignedAgent')}</TableHead>
               <TableHead className="text-muted-foreground">{t('tableColumns.phone')}</TableHead>
               <TableHead className="text-muted-foreground hidden md:table-cell">{t('tableColumns.email')}</TableHead>
               <TableHead className="text-muted-foreground hidden lg:table-cell">{t('tableColumns.company')}</TableHead>
@@ -603,7 +599,7 @@ export default function ContactsPage() {
           <TableBody>
             {loading ? (
               <TableRow className="border-border">
-                <TableCell colSpan={9} className="text-center py-12">
+                <TableCell colSpan={10} className="text-center py-12">
                   <div className="flex flex-col items-center gap-2">
                     <Loader2 className="size-6 animate-spin text-primary" />
                     <p className="text-sm text-muted-foreground">{t('loading')}</p>
@@ -612,7 +608,7 @@ export default function ContactsPage() {
               </TableRow>
             ) : contacts.length === 0 ? (
               <TableRow className="border-border">
-                <TableCell colSpan={9} className="text-center py-12">
+                <TableCell colSpan={10} className="text-center py-12">
                   <div className="flex flex-col items-center gap-2">
                     <Users className="size-8 text-muted-foreground" />
                     <p className="text-sm text-muted-foreground">
@@ -655,6 +651,11 @@ export default function ContactsPage() {
                   </TableCell>
                   <TableCell onClick={(event) => event.stopPropagation()}>
                     <LeadStatus contact={contact} editable={canEdit} refresh={fetchContacts} />
+                  </TableCell>
+                  <TableCell className="max-w-48 truncate text-sm" title={agents[contact.assigned_agent_id ?? '']}>
+                    {contact.assigned_agent_id
+                      ? agents[contact.assigned_agent_id] ?? '—'
+                      : <span className="text-muted-foreground">{leads('unassigned')}</span>}
                   </TableCell>
                   <TableCell className="text-muted-foreground font-mono text-xs">
                     {contact.phone}

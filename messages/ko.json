@@ -1,5 +1,9 @@
 {
   "Leads": {
+    "assignedAgent": "담당자",
+    "agentFilter": "담당자별 필터",
+    "allAgents": "모든 담당자",
+    "unassigned": "미배정",
     "filter": "잠재 고객 상태로 필터링",
     "all": "모든 상태",
     "status": "잠재 고객 상태",

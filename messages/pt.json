@@ -1,5 +1,9 @@
 {
   "Leads": {
+    "assignedAgent": "Agente responsável",
+    "agentFilter": "Filtrar por agente responsável",
+    "allAgents": "Todos os agentes",
+    "unassigned": "Sem responsável",
     "filter": "Filtrar por status",
     "all": "Todos os status",
     "status": "Status do lead",

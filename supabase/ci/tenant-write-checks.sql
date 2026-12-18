@@ -24,6 +24,19 @@ BEGIN
   VALUES ('d0000000-0000-4000-8000-00000000000a', 'a0000000-0000-4000-8000-000000000001', v_a, 'c0000000-0000-4000-8000-00000000000a');
   INSERT INTO messages (id, conversation_id, sender_type, content_text)
   VALUES ('e0000000-0000-4000-8000-00000000000a', 'd0000000-0000-4000-8000-00000000000a', 'customer', 'original');
+  -- Neither automation, failed sends, senderless API calls nor a foreign
+  -- user ID can take ownership before a real team member replies.
+  INSERT INTO messages (conversation_id, sender_type, sender_id, status, ai_generated)
+  VALUES
+    ('d0000000-0000-4000-8000-00000000000a','bot',NULL,'sent',false),
+    ('d0000000-0000-4000-8000-00000000000a','agent',NULL,'sent',false),
+    ('d0000000-0000-4000-8000-00000000000a','agent','a0000000-0000-4000-8000-000000000001','failed',false),
+    ('d0000000-0000-4000-8000-00000000000a','agent','a0000000-0000-4000-8000-000000000001','sent',true),
+    ('d0000000-0000-4000-8000-00000000000a','agent','b0000000-0000-4000-8000-000000000002','sent',false);
+  IF EXISTS (SELECT FROM conversations WHERE id = 'd0000000-0000-4000-8000-00000000000a'
+    AND (assigned_agent_id IS NOT NULL OR first_agent_message_id IS NOT NULL)) THEN
+    RAISE EXCEPTION 'ineligible message claimed the conversation';
+  END IF;
   INSERT INTO whatsapp_config (user_id, account_id, phone_number_id, access_token)
   VALUES ('a0000000-0000-4000-8000-000000000001', v_a, '100000000000001', 'enc');
   INSERT INTO pipelines (id, user_id, account_id, name)
@@ -53,6 +66,16 @@ BEGIN
   INSERT INTO messages (conversation_id, sender_type, sender_id, content_text)
   VALUES ('d0000000-0000-4000-8000-00000000000a', 'agent', 'a0000000-0000-4000-8000-000000000001', 'own reply');
 
+  IF NOT EXISTS (SELECT FROM list_contacts_with_assignment(p_agent_id => auth.uid(), p_lead_status => 'attempted')
+    WHERE (contact).id = 'c0000000-0000-4000-8000-00000000000a'
+      AND assigned_agent_id = auth.uid() AND total_count = 1)
+    OR EXISTS (SELECT FROM list_contacts_with_assignment(p_unassigned => true)) THEN
+    RAISE EXCEPTION 'first human reply or agent filtering failed';
+  END IF;
+
+  -- Clearing the assignment must survive subsequent replies.
+  UPDATE conversations SET assigned_agent_id = NULL WHERE id = 'd0000000-0000-4000-8000-00000000000a';
+
   IF lead_summary('Asia/Kuala_Lumpur') IS DISTINCT FROM
     '{"new":0,"uncontactable":0,"not_interested":0,"attempted":1,"booked":0,"signed":0,"today":1,"yesterday":0,"added":1}'::jsonb THEN
     RAISE EXCEPTION 'first reply did not advance the lead or summary included another account';
@@ -66,6 +89,11 @@ BEGIN
   IF lead_summary('Asia/Kuala_Lumpur') IS DISTINCT FROM
     '{"new":0,"uncontactable":0,"not_interested":0,"attempted":0,"booked":1,"signed":0,"today":1,"yesterday":1,"added":1}'::jsonb THEN
     RAISE EXCEPTION 'follow-ups must preserve bookings and count once per local day';
+  END IF;
+
+  IF NOT EXISTS (SELECT FROM list_contacts_with_assignment(p_unassigned => true)
+    WHERE (contact).id = 'c0000000-0000-4000-8000-00000000000a' AND total_count = 1) THEN
+    RAISE EXCEPTION 'follow-up reversed manual unassignment';
   END IF;
 
   FOREACH v_outcome IN ARRAY ARRAY['uncontactable', 'not_interested'] LOOP
@@ -134,6 +162,11 @@ SELECT set_config('request.jwt.claims', '{"sub":"b0000000-0000-4000-8000-0000000
 
 DO $$
 BEGIN
+  IF NOT EXISTS (SELECT FROM list_contacts_with_assignment(p_unassigned => true)
+    WHERE (contact).id = 'c0000000-0000-4000-8000-00000000000b' AND total_count = 1) THEN
+    RAISE EXCEPTION 'unassigned filter must include contacts without conversations and respect tenancy';
+  END IF;
+
   BEGIN
     INSERT INTO deals (user_id, account_id, pipeline_id, stage_id, contact_id, title, value, status)
     VALUES ('b0000000-0000-4000-8000-000000000002', current_setting('ci.account_b')::uuid,

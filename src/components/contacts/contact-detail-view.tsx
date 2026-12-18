@@ -354,6 +354,7 @@ export function ContactDetailView({
       }
 
       toast.success(t('toastTemplateSent', { name: template.name }));
+      onUpdated();
     } catch (err) {
       const reason = err instanceof Error ? err.message : t('networkError');
       toast.error(t('toastTemplateFailed', { reason }));
