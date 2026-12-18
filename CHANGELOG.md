@@ -9,6 +9,18 @@ Versions follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Pre-1.0, `MINOR` bumps cover new modules; `PATCH` bumps cover bug fixes
 and polish.
 
+## [0.11.0] — 2026-12-18
+
+### What's new
+
+- Broadcasts can send up to two approved templates in order. The second template goes only to contacts whose first message WhatsApp accepted. Each template appears as its own numbered broadcast, such as "Promo (1/2)" and "Promo (2/2)".
+- Filter a broadcast audience by lead status. Combine it with tags, custom fields, country, CSV uploads and exclusions. The estimated reach matches who receives the broadcast.
+- Next and Send stay disabled while the estimated reach loads or when it is zero.
+
+### Upgrading from v0.10.1
+
+No database migration is required.
+
 ## [0.10.1] — 2026-12-18
 
 ### Welcome Message fix
