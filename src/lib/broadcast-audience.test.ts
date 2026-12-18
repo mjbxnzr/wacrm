@@ -519,3 +519,94 @@ describe('countAudience', () => {
     expect(await countAudience(db, { type: 'csv' })).toBeNull();
   });
 });
+
+describe('lead status audience filter', () => {
+  const people = contactsWithPhones([
+    '+60123456789',
+    '+60123456780',
+    '+447700900123',
+    '+60123456781',
+  ]).map(
+    (row, i) =>
+      ({ ...row, lead_status: ['new', 'booked', 'new', 'signed'][i] }) as Row
+  );
+
+  it('unions statuses and intersects tags, country and exclusions for both preview and delivery', async () => {
+    const { db } = cappedPostgrest({
+      contacts: people,
+      contact_tags: [
+        ...tagRows(people, 'base', 'a'),
+        ...tagRows([people[0]], 'skip', 'b'),
+      ],
+    });
+    const config: AudienceConfig = {
+      type: 'tags',
+      tagIds: ['base'],
+      excludeTagIds: ['skip'],
+      countryCode: '60',
+      leadStatuses: ['new', 'booked'],
+    };
+    expect(await countAudience(db, config)).toBe(1);
+    expect(await resolveAudienceContacts(db, config, noCsv)).toEqual([
+      people[1],
+    ]);
+  });
+
+  it('counts and resolves all pages and returns zero for a status with no matches', async () => {
+    const { db } = cappedPostgrest({
+      contacts: contacts(1201).map((c) => ({ ...c, lead_status: 'new' })),
+    });
+    const config: AudienceConfig = { type: 'all', leadStatuses: ['new'] };
+    expect(await countAudience(db, config)).toBe(1201);
+    expect(await resolveAudienceContacts(db, config, noCsv)).toHaveLength(1201);
+    config.leadStatuses = ['not_interested'];
+    expect(await countAudience(db, config)).toBe(0);
+    expect(await resolveAudienceContacts(db, config, noCsv)).toEqual([]);
+  });
+
+  it('intersects a custom field with status', async () => {
+    const { db } = cappedPostgrest({
+      contacts: people,
+      contact_custom_values: people.slice(0, 2).map((c) => ({
+        id: c.id,
+        contact_id: c.id,
+        custom_field_id: 'project',
+        value: 'A',
+      })),
+    });
+    const config: AudienceConfig = {
+      type: 'custom_field',
+      customField: { fieldId: 'project', operator: 'is', value: 'A' },
+      leadStatuses: ['new'],
+    };
+    expect(await countAudience(db, config)).toBe(1);
+    expect(await resolveAudienceContacts(db, config, noCsv)).toEqual([
+      people[0],
+    ]);
+  });
+
+  it('does not import unmatched CSV rows and treats unknown numbers as new leads', async () => {
+    const { db } = cappedPostgrest({ contacts: people });
+    const config: AudienceConfig = {
+      type: 'csv',
+      leadStatuses: ['booked'],
+      csvContacts: [
+        { phone: '+60123456780' },
+        { phone: '+60123456782' },
+        { phone: '60123456780' },
+      ],
+    };
+    expect(await countAudience(db, config)).toBe(1);
+    const resolved = await resolveAudienceContacts(db, config, async (rows) => {
+      expect(rows).toEqual([{ phone: '+60123456780' }]);
+      return [people[1] as unknown as Contact];
+    });
+    expect(resolved).toEqual([people[1]]);
+    config.leadStatuses = ['new'];
+    expect(await countAudience(db, config)).toBe(1);
+    await resolveAudienceContacts(db, config, async (rows) => {
+      expect(rows).toEqual([{ phone: '+60123456782' }]);
+      return [];
+    });
+  });
+});

@@ -10,7 +10,11 @@ import { Step1ChooseTemplate } from '@/components/broadcasts/step1-choose-templa
 import { Step2SelectAudience } from '@/components/broadcasts/step2-select-audience';
 import { Step3Personalize } from '@/components/broadcasts/step3-personalize';
 import { Step4ScheduleSend } from '@/components/broadcasts/step4-schedule-send';
-import { useBroadcastSending } from '@/hooks/use-broadcast-sending';
+import { broadcastPartName } from '@/lib/broadcast-sequence';
+import {
+  useBroadcastSending,
+  type BroadcastMessage,
+} from '@/hooks/use-broadcast-sending';
 import type { AudienceConfig } from '@/lib/broadcast-audience';
 import { Check } from 'lucide-react';
 import { useTranslations } from 'next-intl';
@@ -30,36 +34,47 @@ export default function NewBroadcastPage() {
     useBroadcastSending();
 
   const [currentStep, setCurrentStep] = useState(0);
-  const [template, setTemplate] = useState<MessageTemplate | null>(null);
+  const [messages, setMessages] = useState<BroadcastMessage[]>([]);
+  const [editing, setEditing] = useState(0);
   const [audience, setAudience] = useState<AudienceConfig>({ type: 'all' });
-  const [variables, setVariables] = useState<
-    Record<string, { type: 'static' | 'field' | 'custom_field'; value: string }>
-  >({});
-  const [headerMediaUrl, setHeaderMediaUrl] = useState('');
   const [name, setName] = useState('');
+  const current = messages[editing];
+
+  function toggleTemplate(template: MessageTemplate) {
+    setMessages((previous) => {
+      if (previous.some((m) => m.template.id === template.id)) {
+        return previous.filter((m) => m.template.id !== template.id);
+      }
+      if (previous.length >= 2) return previous;
+      return [...previous, { template, variables: {}, headerMediaUrl: '' }];
+    });
+    setEditing(0);
+  }
+
+  function updateMessage(patch: Partial<BroadcastMessage>) {
+    setMessages((previous) =>
+      previous.map((message, i) =>
+        i === editing ? { ...message, ...patch } : message
+      )
+    );
+  }
 
   async function handleSend() {
-    if (!template) return;
-
+    if (!messages.length || !name.trim() || isProcessing) return;
     try {
-      const { broadcastId, interruption } = await createAndSendBroadcast({
-        name,
-        template,
-        audience: {
-          type: audience.type,
-          tagIds: audience.tagIds,
-          customField: audience.customField,
-          csvContacts: audience.csvContacts,
-          excludeTagIds: audience.excludeTagIds,
-          countryCode: audience.countryCode,
-        },
-        variables,
-        headerMediaUrl,
-      });
+      const { broadcastId, interruption, secondSkipped, secondError } =
+        await createAndSendBroadcast({ name, messages, audience });
+      if (secondSkipped) toast.warning(t('secondSkipped'));
+      if (secondError !== undefined)
+        toast.error(t('secondError', { error: secondError }));
       if (interruption === 'lease_lost') toast.warning(t('toastSendTakenOver'));
       if (interruption === 'lease_error')
         toast.error(t('toastSendInterrupted'));
-      router.push(`/broadcasts/${broadcastId}`);
+      router.push(
+        messages.length === 2 && !interruption
+          ? '/broadcasts'
+          : `/broadcasts/${broadcastId}`
+      );
     } catch (err) {
       // Previously swallowed with console.error — the wizard would
       // just no-op, leaving the user confused. Surface the reason.
@@ -79,7 +94,7 @@ export default function NewBroadcastPage() {
    * A full resume-draft UX is a future polish.
    */
   async function handleSaveDraft() {
-    if (!template || !name.trim()) {
+    if (!messages.length || !name.trim()) {
       toast.error(t('toastGiveName'));
       return;
     }
@@ -97,17 +112,20 @@ export default function NewBroadcastPage() {
       return;
     }
 
-    const { error } = await supabase.from('broadcasts').insert({
+    const drafts = messages.map(({ template, variables }, index) => ({
       user_id: user.id,
       account_id: accountId,
-      name: name.trim(),
+      name: broadcastPartName(name, index, messages.length),
       template_name: template.name,
       template_language: template.language ?? 'en_US',
       template_variables: variables,
       audience_filter: {
         type: audience.type,
         tagIds: audience.tagIds,
+        customField: audience.customField,
+        excludeTagIds: audience.excludeTagIds,
         countryCode: audience.countryCode,
+        leadStatuses: audience.leadStatuses,
       },
       status: 'draft',
       total_recipients: 0,
@@ -116,7 +134,8 @@ export default function NewBroadcastPage() {
       read_count: 0,
       replied_count: 0,
       failed_count: 0,
-    });
+    }));
+    const { error } = await supabase.from('broadcasts').insert(drafts);
 
     if (error) {
       toast.error(t('toastFailedDraft', { error: error.message }));
@@ -189,8 +208,8 @@ export default function NewBroadcastPage() {
         >
           {currentStep === 0 && (
             <Step1ChooseTemplate
-              selectedTemplate={template}
-              onSelect={setTemplate}
+              selectedTemplates={messages.map((m) => m.template)}
+              onSelect={toggleTemplate}
               onNext={() => setCurrentStep(1)}
               onBack={() => router.push('/broadcasts')}
             />
@@ -203,22 +222,37 @@ export default function NewBroadcastPage() {
               onBack={() => setCurrentStep(0)}
             />
           )}
-          {currentStep === 2 && template && (
-            <Step3Personalize
-              template={template}
-              variables={variables}
-              onUpdate={setVariables}
-              headerMediaUrl={headerMediaUrl}
-              onHeaderMediaUrlChange={setHeaderMediaUrl}
-              onNext={() => setCurrentStep(3)}
-              onBack={() => setCurrentStep(1)}
-            />
+          {currentStep === 2 && current && (
+            <>
+              <p className="text-primary mb-3 text-sm font-medium">
+                {editing + 1}/{messages.length} · {current.template.name} (
+                {current.template.language})
+              </p>
+              <Step3Personalize
+                key={current.template.id}
+                template={current.template}
+                variables={current.variables}
+                onUpdate={(variables) => updateMessage({ variables })}
+                headerMediaUrl={current.headerMediaUrl ?? ''}
+                onHeaderMediaUrlChange={(headerMediaUrl) =>
+                  updateMessage({ headerMediaUrl })
+                }
+                onNext={() =>
+                  editing + 1 < messages.length
+                    ? setEditing(editing + 1)
+                    : setCurrentStep(3)
+                }
+                onBack={() =>
+                  editing ? setEditing(editing - 1) : setCurrentStep(1)
+                }
+              />
+            </>
           )}
-          {currentStep === 3 && template && (
+          {currentStep === 3 && messages.length > 0 && (
             <Step4ScheduleSend
               name={name}
               onNameChange={setName}
-              template={template}
+              templates={messages.map((m) => m.template)}
               audience={audience}
               onSend={handleSend}
               onSaveDraft={handleSaveDraft}

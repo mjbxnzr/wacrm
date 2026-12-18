@@ -43,6 +43,8 @@ export function Step2SelectAudience({
 }: Step2Props) {
   const t = useTranslations('Broadcasts.wizard');
 
+  const leads = useTranslations('Leads');
+  const statuses = audience.leadStatuses ?? [];
   const OPERATOR_OPTIONS = useMemo<
     { value: CustomFieldOperator; label: string }[]
   >(
@@ -148,28 +150,14 @@ export function Step2SelectAudience({
     setLoadingCount(true);
     let count: number | null;
     try {
-      count = await countAudience(createClient(), {
-        type: audience.type,
-        tagIds: audience.tagIds,
-        customField: audience.customField,
-        csvContacts: audience.csvContacts,
-        excludeTagIds: audience.excludeTagIds,
-        countryCode: audience.countryCode,
-      });
+      count = await countAudience(createClient(), audience);
     } catch {
       count = null;
     }
     if (seq !== estimateSeq.current) return;
     setEstimatedCount(count);
     setLoadingCount(false);
-  }, [
-    audience.type,
-    audience.tagIds,
-    audience.customField,
-    audience.csvContacts,
-    audience.excludeTagIds,
-    audience.countryCode,
-  ]);
+  }, [audience]);
 
   useEffect(() => {
     fetchEstimatedCount();
@@ -468,6 +456,52 @@ export function Step2SelectAudience({
         />
       </div>
 
+      <fieldset className="border-border bg-card/50 rounded-xl border p-4">
+        <legend className="px-1 text-sm font-medium">{leads('filter')}</legend>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              'all',
+              'new',
+              'attempted',
+              'booked',
+              'signed',
+              'uncontactable',
+              'not_interested',
+            ] as const
+          ).map((status) => {
+            const selected =
+              status === 'all' ? !statuses.length : statuses.includes(status);
+            return (
+              <button
+                key={status}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => {
+                  const next =
+                    status === 'all'
+                      ? []
+                      : selected
+                        ? statuses.filter((value) => value !== status)
+                        : [...statuses, status];
+                  onUpdate({
+                    ...audience,
+                    leadStatuses: next.length ? next : undefined,
+                  });
+                }}
+                className={`rounded-full border px-3 py-1.5 text-xs font-medium ${
+                  selected
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-border text-muted-foreground'
+                }`}
+              >
+                {leads(status)}
+              </button>
+            );
+          })}
+        </div>
+      </fieldset>
+
       {/* Exclude list — applies regardless of audience type */}
       <div className="border-border bg-card/50 rounded-xl border p-4">
         <div className="mb-3 flex items-center gap-2">
@@ -546,7 +580,7 @@ export function Step2SelectAudience({
         </Button>
         <Button
           onClick={onNext}
-          disabled={!isValid}
+          disabled={!isValid || loadingCount || !estimatedCount}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}

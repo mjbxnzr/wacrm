@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { BATCH_SEND_ATTEMPTS, batchRetryDelayMs } from '@/lib/broadcast-retry';
@@ -8,6 +8,11 @@ import {
   resolveAudienceContacts,
   type AudienceConfig,
 } from '@/lib/broadcast-audience';
+import {
+  broadcastPartName,
+  sendBroadcastSequence,
+  type SequenceResult,
+} from '@/lib/broadcast-sequence';
 import { normalizeKey } from '@/lib/contacts/dedupe';
 import { contactVariableValue } from '@/lib/broadcast-variables';
 import {
@@ -39,8 +44,12 @@ export type VariableMapping =
 
 interface BroadcastPayload {
   name: string;
-  template: MessageTemplate;
   audience: AudienceConfig;
+  messages: BroadcastMessage[];
+}
+
+export interface BroadcastMessage {
+  template: MessageTemplate;
   variables: Record<string, VariableMapping>;
   /**
    * Media URL for an IMAGE/VIDEO/DOCUMENT header. Required at send
@@ -53,10 +62,7 @@ interface BroadcastPayload {
 
 export type BroadcastSendInterruption = 'lease_lost' | 'lease_error';
 
-export interface BroadcastSendOutcome {
-  broadcastId: string;
-  interruption: BroadcastSendInterruption | null;
-}
+export type BroadcastSendOutcome = SequenceResult;
 
 interface UseBroadcastSendingReturn {
   createAndSendBroadcast: (
@@ -174,6 +180,7 @@ async function fetchCustomValueIndex(
 export function useBroadcastSending(): UseBroadcastSendingReturn {
   const t = getT('Broadcasts.sending');
   const { accountId } = useAuth();
+  const sending = useRef(false);
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
 
@@ -294,6 +301,9 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
   async function createAndSendBroadcast(
     payload: BroadcastPayload
   ): Promise<BroadcastSendOutcome> {
+    if (sending.current)
+      throw new Error(getT('Broadcasts.wizard')('scheduleSend.sending'));
+    sending.current = true;
     setIsProcessing(true);
     setProgress(0);
 
@@ -324,23 +334,52 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         throw new Error(t('noContactsForAudience'));
       }
 
+      const customValues = await fetchCustomValueIndex(
+        supabase,
+        contacts.map((c) => c.id)
+      );
+      return await sendBroadcastSequence(
+        payload.messages,
+        contacts,
+        (message, recipients, index) =>
+          sendPart(message, recipients, index, user.id, accountId, customValues)
+      );
+    } finally {
+      sending.current = false;
+      setIsProcessing(false);
+    }
+
+    async function sendPart(
+      message: BroadcastMessage,
+      contacts: Contact[],
+      index: number,
+      userId: string,
+      workspaceId: string,
+      customValueIndex: CustomValueIndex
+    ) {
+      const report = (percent: number) =>
+        setProgress(
+          Math.round((index * 100 + percent) / payload.messages.length)
+        );
+
       // ── Step 2: Create broadcast row ──────────────────────────────
-      setProgress(10);
+      report(10);
       const { data: broadcast, error: broadcastError } = await supabase
         .from('broadcasts')
         .insert({
-          user_id: user.id,
-          account_id: accountId,
-          name: payload.name,
-          template_name: payload.template.name,
-          template_language: payload.template.language ?? 'en_US',
-          template_variables: payload.variables,
+          user_id: userId,
+          account_id: workspaceId,
+          name: broadcastPartName(payload.name, index, payload.messages.length),
+          template_name: message.template.name,
+          template_language: message.template.language ?? 'en_US',
+          template_variables: message.variables,
           audience_filter: {
             type: payload.audience.type,
             tagIds: payload.audience.tagIds,
             customField: payload.audience.customField,
             excludeTagIds: payload.audience.excludeTagIds,
             countryCode: payload.audience.countryCode,
+            leadStatuses: payload.audience.leadStatuses,
           },
           status: 'sending',
           total_recipients: contacts.length,
@@ -369,16 +408,12 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       // only record of what {{1}} should be for each contact is this
       // column. Resolving once here also means the resume sends exactly
       // what this pass would have.
-      setProgress(20);
-      const customValueIndex = await fetchCustomValueIndex(
-        supabase,
-        contacts.map((c) => c.id)
-      );
+      report(20);
       const paramsByContact = new Map(
         contacts.map((contact) => [
           contact.id,
           resolveVariables(
-            payload.variables,
+            message.variables,
             contact,
             customValueIndex.get(contact.id)
           ),
@@ -420,7 +455,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       }
 
       // ── Step 4: Fetch recipients back (joined contact) ────────────
-      setProgress(30);
+      report(30);
       let recipients: BroadcastRecipient[];
       try {
         recipients = await fetchAllPages<BroadcastRecipient>((from, to) =>
@@ -435,6 +470,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         throw new Error(t('fetchRecipientsFailed'));
       }
 
+      const accepted = new Set<string>();
+      const originalPhones = new Map(contacts.map((c) => [c.id, c.phone]));
       let failedCount = 0;
       const totalRecipients = recipients.length;
 
@@ -442,12 +479,12 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       // URL on every send. Collected in the personalize step and applied
       // to all recipients; falls back to the template's stored URL on the
       // server when omitted.
-      const headerType = payload.template.header_type;
+      const headerType = message.template.header_type;
       const isMediaHeader =
         headerType === 'image' ||
         headerType === 'video' ||
         headerType === 'document';
-      const headerMediaUrl = payload.headerMediaUrl?.trim();
+      const headerMediaUrl = message.headerMediaUrl?.trim();
       const messageParams =
         isMediaHeader && headerMediaUrl ? { headerMediaUrl } : undefined;
 
@@ -465,7 +502,11 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
         const batch = recipients.slice(i, i + SEND_BATCH_SIZE);
 
         const apiRecipients = batch
-          .filter((r) => r.contact?.phone)
+          .filter(
+            (r) =>
+              r.contact?.phone &&
+              r.contact.phone === originalPhones.get(r.contact.id)
+          )
           .map((r) => ({
             phone: r.contact!.phone as string,
             // Read back off the row rather than re-resolved, so this
@@ -474,14 +515,24 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             ...(messageParams ? { messageParams } : {}),
           }));
 
-        if (apiRecipients.length === 0) continue;
-
         try {
           await keepDeliveryLease();
         } catch (err) {
           if (!(err instanceof DeliveryLeaseInterrupted)) throw err;
           interruption = err.interruption;
           break;
+        }
+
+        if (apiRecipients.length === 0) {
+          failedCount += batch.length;
+          await supabase
+            .from('broadcast_recipients')
+            .update({ status: 'failed', error_message: t('noPhoneOnContact') })
+            .in(
+              'id',
+              batch.map((r) => r.id)
+            );
+          continue;
         }
 
         try {
@@ -495,8 +546,8 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
                 recipients: apiRecipients,
-                template_name: payload.template.name,
-                template_language: payload.template.language ?? 'en_US',
+                template_name: message.template.name,
+                template_language: message.template.language ?? 'en_US',
               }),
             });
 
@@ -521,7 +572,12 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
 
           for (const recipient of batch) {
             const phone = recipient.contact?.phone;
-            const result = phone ? resultsByPhone.get(phone) : undefined;
+            const result =
+              phone &&
+              recipient.contact &&
+              originalPhones.get(recipient.contact.id) === phone
+                ? resultsByPhone.get(phone)
+                : undefined;
 
             if (!result) {
               failedCount++;
@@ -536,7 +592,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
             }
 
             if (result.status === 'sent') {
-              await supabase
+              const { error: recordError } = await supabase
                 .from('broadcast_recipients')
                 .update({
                   status: 'sent',
@@ -545,6 +601,11 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
                   error_message: null,
                 })
                 .eq('id', recipient.id);
+              if (recordError) {
+                interruption = 'lease_error';
+              } else if (recipient.contact_id) {
+                accepted.add(recipient.contact_id);
+              }
             } else {
               failedCount++;
               await supabase
@@ -574,9 +635,10 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
           }
         }
 
+        if (interruption) break;
         const progressPct =
           30 + Math.round(((i + batch.length) / totalRecipients) * 60);
-        setProgress(progressPct);
+        report(progressPct);
 
         if (i + SEND_BATCH_SIZE < recipients.length) {
           await sleep(SEND_BATCH_DELAY_MS);
@@ -586,22 +648,24 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
       // ── Step 5: Finalize status ───────────────────────────────────
       // Aggregate counts are maintained by the DB trigger (migration
       // 003); we only flip the final status here.
-      setProgress(95);
+      report(95);
       if (!interruption) {
         const finalStatus = failedCount === totalRecipients ? 'failed' : 'sent';
         const finalize = supabase
           .from('broadcasts')
           .update({ status: finalStatus, delivery_lease_until: null })
           .eq('id', broadcast.id);
-        await (heldLease === null
-          ? finalize.is('delivery_lease_until', null)
-          : finalize.eq('delivery_lease_until', heldLease));
+        const { data, error } = await (
+          heldLease === null
+            ? finalize.is('delivery_lease_until', null)
+            : finalize.eq('delivery_lease_until', heldLease)
+        ).select('id');
+        if (error) interruption = 'lease_error';
+        else if (!data?.length) interruption = 'lease_lost';
       }
 
-      setProgress(100);
-      return { broadcastId: broadcast.id, interruption };
-    } finally {
-      setIsProcessing(false);
+      report(100);
+      return { broadcastId: broadcast.id, interruption, accepted };
     }
   }
 

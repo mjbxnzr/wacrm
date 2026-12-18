@@ -1033,15 +1033,17 @@
       "toastDraftSaved": "Draft saved",
       "broadcastFailed": "Broadcast failed",
       "toastSendTakenOver": "Another delivery took over this broadcast, so this tab stopped sending. Open the broadcast to follow its progress.",
-      "toastSendInterrupted": "Sending stopped because the connection to the server dropped. Open the broadcast and select Resume sending to reach the remaining recipients. The button appears within 5 minutes."
+      "toastSendInterrupted": "Sending stopped because the connection to the server dropped. Open the broadcast and select Resume sending to reach the remaining recipients. The button appears within 5 minutes.",
+      "secondSkipped": "The second template was skipped. Check the first broadcast before sending again.",
+      "secondError": "The first broadcast ran. Check both broadcasts before retrying. {error}"
     },
     "wizard": {
       "next": "Next",
       "back": "Back",
       "cancel": "Cancel",
       "chooseTemplate": {
-        "title": "Choose a Template",
-        "subtitle": "Select an approved message template for your broadcast.",
+        "title": "Choose up to two templates",
+        "subtitle": "Select approved templates in sending order. Select a template again to remove it.",
         "noTemplates": "No templates available.",
         "createFirst": "Create a template in Settings first.",
         "errorLoad": "Failed to load templates"
@@ -1148,7 +1150,9 @@
         "estimatedReach": "Estimated Reach",
         "language": "Language",
         "confirmTitle": "Confirm Broadcast",
-        "confirmDesc": "You are about to send this broadcast to <b>{count, number}</b> {count, plural, =1 {contact} other {contacts}} using the <b>{template}</b> template. This action cannot be undone."
+        "confirmDesc": "You are about to send this broadcast to <b>{count, number}</b> {count, plural, =1 {contact} other {contacts}} using the <b>{template}</b> template. This action cannot be undone.",
+        "sequenceHint": "Keep this tab open. We send the first template to the audience, then the second only to contacts whose first message WhatsApp accepted. Results appear as two numbered broadcasts.",
+        "confirmPair": "Send <b>{template}</b> in order to up to <b>{count, number}</b> contacts? Each contact may receive two messages. This cannot be undone."
       }
     },
     "sending": {

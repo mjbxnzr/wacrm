@@ -22,7 +22,7 @@ import { useLocale, useTranslations } from 'next-intl';
 interface Step4Props {
   name: string;
   onNameChange: (name: string) => void;
-  template: MessageTemplate;
+  templates: MessageTemplate[];
   audience: AudienceConfig;
   onSend: () => void;
   onSaveDraft?: () => void;
@@ -34,7 +34,7 @@ interface Step4Props {
 export function Step4ScheduleSend({
   name,
   onNameChange,
-  template,
+  templates,
   audience,
   onSend,
   onSaveDraft,
@@ -43,24 +43,35 @@ export function Step4ScheduleSend({
   progress,
 }: Step4Props) {
   const t = useTranslations('Broadcasts.wizard');
+  const leads = useTranslations('Leads');
+  const templateNames = templates.map((item) => item.name).join(' → ');
+  const statusLabel = audience.leadStatuses?.length
+    ? audience.leadStatuses.map((status) => leads(status)).join(', ')
+    : leads('all');
+  const paired = templates.length === 2;
   const locale = useLocale();
   const [showConfirm, setShowConfirm] = useState(false);
   const [estimatedReach, setEstimatedReach] = useState<number>(0);
   const [loadingReach, setLoadingReach] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
     async function calculateReach() {
       setLoadingReach(true);
       try {
-        setEstimatedReach((await countAudience(createClient(), audience)) ?? 0);
+        const count = await countAudience(createClient(), audience);
+        if (!cancelled) setEstimatedReach(count ?? 0);
       } catch {
-        setEstimatedReach(0);
+        if (!cancelled) setEstimatedReach(0);
       } finally {
-        setLoadingReach(false);
+        if (!cancelled) setLoadingReach(false);
       }
     }
 
     calculateReach();
+    return () => {
+      cancelled = true;
+    };
   }, [audience]);
 
   const audienceLabel =
@@ -112,13 +123,14 @@ export function Step4ScheduleSend({
             <p className="text-muted-foreground text-xs">
               {t('scheduleSend.template')}
             </p>
-            <p className="text-foreground">{template.name}</p>
+            <p className="text-foreground break-all">{templateNames}</p>
           </div>
           <div>
             <p className="text-muted-foreground text-xs">
               {t('scheduleSend.audience')}
             </p>
             <p className="text-foreground">{audienceLabel}</p>
+            <p className="text-primary text-sm">{statusLabel}</p>
             {countryLabel && (
               <p className="text-muted-foreground text-xs">{countryLabel}</p>
             )}
@@ -144,10 +156,18 @@ export function Step4ScheduleSend({
             <p className="text-muted-foreground text-xs">
               {t('scheduleSend.language')}
             </p>
-            <p className="text-foreground">{template.language ?? 'en_US'}</p>
+            <p className="text-foreground">
+              {templates.map((item) => item.language ?? 'en_US').join(' → ')}
+            </p>
           </div>
         </div>
       </div>
+
+      {paired && (
+        <p className="border-primary/25 bg-primary/5 rounded-lg border p-3 text-sm">
+          {t('scheduleSend.sequenceHint')}
+        </p>
+      )}
 
       {/* Processing overlay */}
       {isProcessing && (
@@ -200,7 +220,12 @@ export function Step4ScheduleSend({
             <DialogTrigger
               render={
                 <Button
-                  disabled={!name.trim() || isProcessing}
+                  disabled={
+                    !name.trim() ||
+                    isProcessing ||
+                    loadingReach ||
+                    !estimatedReach
+                  }
                   className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
                 />
               }
@@ -214,15 +239,23 @@ export function Step4ScheduleSend({
                   {t('scheduleSend.confirmTitle')}
                 </DialogTitle>
                 <DialogDescription className="text-muted-foreground">
-                  {t.rich('scheduleSend.confirmDesc', {
-                    count: estimatedReach,
-                    template: template.name,
-                    b: (chunks) => (
-                      <span className="text-popover-foreground font-medium">
-                        {chunks}
-                      </span>
-                    ),
-                  })}
+                  {t.rich(
+                    paired
+                      ? 'scheduleSend.confirmPair'
+                      : 'scheduleSend.confirmDesc',
+                    {
+                      count: estimatedReach,
+                      template: templateNames,
+                      b: (chunks) => (
+                        <span className="text-popover-foreground font-medium">
+                          {chunks}
+                        </span>
+                      ),
+                    }
+                  )}
+                  <span className="text-popover-foreground mt-2 block font-medium">
+                    {leads('status')} · {statusLabel}
+                  </span>
                 </DialogDescription>
               </DialogHeader>
               <DialogFooter>
@@ -234,6 +267,7 @@ export function Step4ScheduleSend({
                   {t('cancel')}
                 </Button>
                 <Button
+                  disabled={isProcessing || loadingReach || !estimatedReach}
                   onClick={() => {
                     setShowConfirm(false);
                     onSend();

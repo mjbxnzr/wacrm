@@ -6,6 +6,7 @@ import {
   phoneMatchesCountry,
 } from '@/lib/contacts/phone-country';
 import { fetchAllInChunks, fetchAllPages } from '@/lib/supabase/paged-query';
+import { normalizeKey } from '@/lib/contacts/dedupe';
 import type { Contact } from '@/types';
 
 export type CustomFieldOperator = 'is' | 'is_not' | 'contains';
@@ -30,6 +31,7 @@ export interface AudienceConfig {
   csvContacts?: CsvAudienceRow[];
   excludeTagIds?: string[];
   countryCode?: string;
+  leadStatuses?: NonNullable<Contact['lead_status']>[];
 }
 
 async function withContext<T>(
@@ -185,12 +187,79 @@ async function fetchAudienceContactIds(
   return null;
 }
 
+// Preview and delivery share the same status selection. Match CSV phones
+// without writing contacts during preview. Unknown numbers become new leads.
+async function statusFilteredAudience(
+  db: SupabaseClient,
+  audience: AudienceConfig
+) {
+  const statuses = audience.leadStatuses ?? [];
+  const excluded = await fetchExcludedIds(db, audience);
+  if (audience.type === 'csv') {
+    const unique = new Map<string, CsvAudienceRow>();
+    for (const row of csvRowsInCountry(audience)) {
+      const key = normalizeKey(row.phone);
+      if (key && !unique.has(key)) unique.set(key, row);
+    }
+    const matches = await fetchAllInChunks<
+      Pick<Contact, 'id' | 'phone' | 'lead_status'>,
+      string
+    >([...unique.keys()], (slice, from, to) =>
+      db
+        .from('contacts')
+        .select('id,phone,lead_status')
+        .in('phone_normalized', slice)
+        .order('id')
+        .range(from, to)
+    );
+    const byPhone = new Map(matches.map((c) => [normalizeKey(c.phone), c]));
+    const rows = [...unique]
+      .filter(([key]) => {
+        const c = byPhone.get(key);
+        return c
+          ? !excluded.has(c.id) &&
+              !!c.lead_status &&
+              statuses.includes(c.lead_status)
+          : statuses.includes('new');
+      })
+      .map(([, row]) => row);
+    return { rows, excluded };
+  }
+
+  const base = await fetchAudienceContactIds(db, audience);
+  if (audience.type !== 'all' && !base) return { ids: [], excluded };
+  const pattern = phoneCountryLikePattern(audience.countryCode);
+  const matches = await fetchAllPages<{ id: string }>((from, to) => {
+    let query = db.from('contacts').select('id').in('lead_status', statuses);
+    if (pattern) query = query.like('phone_normalized', pattern);
+    return query.order('id').range(from, to);
+  });
+  const ids = matches
+    .map((c) => c.id)
+    .filter((id) => !excluded.has(id) && (!base || base.has(id)));
+  return { ids, excluded };
+}
+
 export async function resolveAudienceContacts(
   db: SupabaseClient,
   audience: AudienceConfig,
   resolveCsv: (rows: CsvAudienceRow[]) => Promise<Contact[]>
 ): Promise<Contact[]> {
   if (hasUnknownCountry(audience)) return [];
+  const statuses = audience.leadStatuses;
+  if (statuses?.length) {
+    const selection = await statusFilteredAudience(db, audience);
+    if (selection.rows?.length === 0) return [];
+    const contacts = selection.rows
+      ? await resolveCsv(selection.rows)
+      : await fetchContactsByIds(db, selection.ids);
+    return contacts.filter(
+      (c) =>
+        !!c.lead_status &&
+        statuses.includes(c.lead_status) &&
+        !selection.excluded.has(c.id)
+    );
+  }
   const excluded = await fetchExcludedIds(db, audience);
   const keep = (contact: Contact) => !excluded.has(contact.id);
 
@@ -219,6 +288,11 @@ export async function countAudience(
   audience: AudienceConfig
 ): Promise<number | null> {
   if (hasUnknownCountry(audience)) return 0;
+  if (audience.leadStatuses?.length) {
+    if (audience.type === 'csv' && !audience.csvContacts?.length) return null;
+    const selection = await statusFilteredAudience(db, audience);
+    return (selection.rows ?? selection.ids).length;
+  }
 
   if (audience.type === 'csv') {
     return audience.csvContacts && audience.csvContacts.length > 0

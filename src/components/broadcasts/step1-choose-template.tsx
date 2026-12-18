@@ -14,14 +14,14 @@ const categoryColors: Record<string, string> = {
 };
 
 interface Step1Props {
-  selectedTemplate: MessageTemplate | null;
+  selectedTemplates: MessageTemplate[];
   onSelect: (template: MessageTemplate) => void;
   onNext: () => void;
   onBack: () => void;
 }
 
 export function Step1ChooseTemplate({
-  selectedTemplate,
+  selectedTemplates,
   onSelect,
   onNext,
   onBack,
@@ -56,7 +56,7 @@ export function Step1ChooseTemplate({
     }
 
     fetchTemplates();
-  }, []);
+  }, [t]);
 
   if (loading) {
     return (
@@ -85,6 +85,21 @@ export function Step1ChooseTemplate({
         </p>
       </div>
 
+      {selectedTemplates.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {selectedTemplates.map((item, index) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelect(item)}
+              className="border-primary/30 bg-primary/5 text-primary rounded-lg border px-3 py-1.5 text-sm"
+            >
+              {index + 1}. {item.name} ({item.language}) ×
+            </button>
+          ))}
+        </div>
+      )}
+
       {templates.length === 0 ? (
         <div className="border-border bg-card/50 flex h-48 flex-col items-center justify-center rounded-xl border">
           <FileText className="text-muted-foreground mb-2 h-8 w-8" />
@@ -98,22 +113,32 @@ export function Step1ChooseTemplate({
       ) : (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {templates.map((template) => {
-            const isSelected = selectedTemplate?.id === template.id;
+            const position = selectedTemplates.findIndex(
+              (item) => item.id === template.id
+            );
+            const isSelected = position >= 0;
             const catColor =
               categoryColors[template.category] ?? categoryColors.Utility;
 
             return (
               <button
                 key={template.id}
+                aria-pressed={isSelected}
+                disabled={!isSelected && selectedTemplates.length === 2}
                 onClick={() => onSelect(template)}
-                className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-all ${
+                className={`flex flex-col gap-3 rounded-xl border p-4 text-left transition-all disabled:cursor-not-allowed disabled:opacity-50 ${
                   isSelected
                     ? 'border-primary bg-primary/5 ring-primary/30 ring-1'
                     : 'border-border bg-card/50 hover:border-border hover:bg-card'
                 }`}
               >
                 <div className="flex items-start justify-between">
-                  <h3 className="text-foreground text-sm font-medium">
+                  <h3 className="text-foreground text-sm font-medium break-all">
+                    {isSelected && (
+                      <span className="bg-primary text-primary-foreground mr-2 rounded-full px-2 py-0.5">
+                        {position + 1}
+                      </span>
+                    )}
                     {template.name}
                   </h3>
                   <span
@@ -147,7 +172,7 @@ export function Step1ChooseTemplate({
         </Button>
         <Button
           onClick={onNext}
-          disabled={!selectedTemplate}
+          disabled={!selectedTemplates.length}
           className="bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
         >
           {t('next')}

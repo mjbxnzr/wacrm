@@ -1033,15 +1033,17 @@
       "toastDraftSaved": "Rascunho salvo",
       "broadcastFailed": "Falha no disparo",
       "toastSendTakenOver": "Outro envio assumiu esta transmissão, então esta aba parou de enviar. Abra a transmissão para acompanhar o progresso.",
-      "toastSendInterrupted": "O envio parou porque a conexão com o servidor caiu. Abra a transmissão e use Retomar envio para enviar aos destinatários restantes. O botão aparece em até 5 minutos."
+      "toastSendInterrupted": "O envio parou porque a conexão com o servidor caiu. Abra a transmissão e use Retomar envio para enviar aos destinatários restantes. O botão aparece em até 5 minutos.",
+      "secondSkipped": "O segundo modelo foi ignorado. Confira a primeira transmissão antes de enviar novamente.",
+      "secondError": "A primeira transmissão foi executada. Confira ambas antes de tentar novamente. {error}"
     },
     "wizard": {
       "next": "Avançar",
       "back": "Voltar",
       "cancel": "Cancelar",
       "chooseTemplate": {
-        "title": "Escolha um modelo",
-        "subtitle": "Selecione um modelo de mensagem aprovado para o seu disparo.",
+        "title": "Escolha até dois modelos",
+        "subtitle": "Selecione modelos aprovados na ordem de envio. Selecione novamente para remover.",
         "noTemplates": "Nenhum modelo disponível.",
         "createFirst": "Crie um modelo em Configurações primeiro.",
         "errorLoad": "Falha ao carregar os modelos"
@@ -1148,7 +1150,9 @@
         "estimatedReach": "Alcance estimado",
         "language": "Idioma",
         "confirmTitle": "Confirmar disparo",
-        "confirmDesc": "Você está prestes a enviar este disparo para <b>{count, number}</b> {count, plural, =1 {contato} other {contatos}} usando o modelo <b>{template}</b>. Esta ação não pode ser desfeita."
+        "confirmDesc": "Você está prestes a enviar este disparo para <b>{count, number}</b> {count, plural, =1 {contato} other {contatos}} usando o modelo <b>{template}</b>. Esta ação não pode ser desfeita.",
+        "sequenceHint": "Mantenha esta aba aberta. Enviamos o primeiro modelo ao público e depois o segundo apenas aos contatos cuja primeira mensagem foi aceita pelo WhatsApp. Os resultados aparecem em duas transmissões numeradas.",
+        "confirmPair": "Enviar <b>{template}</b> em ordem para até <b>{count, number}</b> contatos? Cada contato poderá receber duas mensagens. Esta ação não pode ser desfeita."
       }
     },
     "sending": {

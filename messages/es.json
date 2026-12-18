@@ -1033,15 +1033,17 @@
       "toastDraftSaved": "Borrador guardado",
       "broadcastFailed": "Falló la difusión",
       "toastSendTakenOver": "Otro envío tomó el control de esta difusión, así que esta pestaña dejó de enviar. Abre la difusión para seguir su progreso.",
-      "toastSendInterrupted": "El envío se detuvo porque se perdió la conexión con el servidor. Abre la difusión y usa Reanudar envío para enviar a los destinatarios restantes. El botón aparece en un máximo de 5 minutos."
+      "toastSendInterrupted": "El envío se detuvo porque se perdió la conexión con el servidor. Abre la difusión y usa Reanudar envío para enviar a los destinatarios restantes. El botón aparece en un máximo de 5 minutos.",
+      "secondSkipped": "Se omitió la segunda plantilla. Revisa la primera difusión antes de volver a enviar.",
+      "secondError": "Se ejecutó la primera difusión. Revisa ambas antes de volver a intentarlo. {error}"
     },
     "wizard": {
       "next": "Siguiente",
       "back": "Atrás",
       "cancel": "Cancelar",
       "chooseTemplate": {
-        "title": "Elige una plantilla",
-        "subtitle": "Selecciona una plantilla de mensaje aprobada para tu difusión.",
+        "title": "Elige hasta dos plantillas",
+        "subtitle": "Selecciona plantillas aprobadas en el orden de envío. Vuelve a seleccionar una para quitarla.",
         "noTemplates": "No hay plantillas disponibles.",
         "createFirst": "Primero crea una plantilla en Configuración.",
         "errorLoad": "Error al cargar las plantillas"
@@ -1148,7 +1150,9 @@
         "estimatedReach": "Alcance estimado",
         "language": "Idioma",
         "confirmTitle": "Confirmar difusión",
-        "confirmDesc": "Estás a punto de enviar esta difusión a <b>{count, number}</b> {count, plural, =1 {contacto} other {contactos}} con la plantilla <b>{template}</b>. Esta acción no se puede deshacer."
+        "confirmDesc": "Estás a punto de enviar esta difusión a <b>{count, number}</b> {count, plural, =1 {contacto} other {contactos}} con la plantilla <b>{template}</b>. Esta acción no se puede deshacer.",
+        "sequenceHint": "Mantén esta pestaña abierta. Primero enviamos la primera plantilla al público y luego la segunda solo a los contactos cuyo primer mensaje aceptó WhatsApp. Los resultados aparecen en dos difusiones numeradas.",
+        "confirmPair": "¿Enviar <b>{template}</b> en orden a un máximo de <b>{count, number}</b> contactos? Cada contacto puede recibir dos mensajes. No se puede deshacer."
       }
     },
     "sending": {
